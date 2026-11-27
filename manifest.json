@@ -1,0 +1,12 @@
+{
+    "display_name": "生理与孕育 (Cycle)",
+    "loading_order": 100,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "Sy-Ciel",
+    "version": "1.0.0",
+    "homePage": "https://github.com/Sy-Ciel/cycle",
+    "auto_update": true
+}

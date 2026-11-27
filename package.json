@@ -1,0 +1,10 @@
+{
+  "name": "cycle",
+  "version": "1.0.0",
+  "description": "生理与孕育（Cycle）· SillyTavern 扩展",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test --test-timeout=60000 test/*.test.mjs"
+  }
+}

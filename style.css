@@ -1,0 +1,194 @@
+/* 生理与孕育（Cycle）扩展：楼层下方的状态面板 + 设置页。所有规则都限定在 .cyc- 开头的容器里，不影响酒馆其它界面 */
+
+.cyc-host{margin:10px 0 2px;font-size:14px;line-height:1.5;text-align:left;white-space:normal}
+.cyc-host *{box-sizing:border-box}
+
+/* ---------- 配色：日光 / 月光 ---------- */
+.cyc-card,.cyc-chip{
+  --bg:linear-gradient(160deg,#fff7fb 0%,#fff0f6 55%,#f6efff 100%);
+  --card-bg:rgba(255,255,255,.72);
+  --card-border:rgba(240,130,170,.55);
+  --card-glow:rgba(255,150,190,.28);
+  --ink:#5a4468;
+  --ink-soft:#8a7798;
+  --ink-light:#b3a3c0;
+  --accent:#f083aa;
+  --accent-3:#ff9ec4;
+  --line:rgba(240,150,185,.3);
+  --bar:linear-gradient(90deg,#ffb3cf,#f083aa);
+}
+.cyc-card[data-theme="moon"],.cyc-chip[data-theme="moon"]{
+  --bg:linear-gradient(160deg,#1a1535 0%,#12102b 55%,#251a3d 100%);
+  --card-bg:rgba(50,40,85,.62);
+  --card-border:rgba(180,170,255,.4);
+  --card-glow:rgba(180,170,255,.28);
+  --ink:#efe8ff;
+  --ink-soft:#c5b8e0;
+  --ink-light:#8f82b4;
+  --accent:#c4b5ff;
+  --accent-3:#ffb7d5;
+  --line:rgba(180,170,255,.22);
+  --bar:linear-gradient(90deg,#c4b5ff,#ffe9a8);
+}
+
+/* ---------- 卡片 ---------- */
+.cyc-card{container-type:inline-size;container-name:cyc;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:14px 14px 12px;box-shadow:0 4px 18px rgba(0,0,0,.08);font-family:inherit}
+.cyc-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.cyc-title{font-weight:800;font-size:1.02em;letter-spacing:.02em}
+.cyc-tabs{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
+.cyc-tab{font-size:.78em;font-weight:700;padding:2px 10px;border-radius:99px;border:1px solid var(--card-border);color:var(--ink);background:var(--card-bg);cursor:pointer;opacity:.5;user-select:none;-webkit-user-select:none;transition:opacity .25s ease}
+.cyc-tab.on{opacity:1}
+.cyc-tab.solo{cursor:default}
+.cyc-tools{display:flex;gap:4px;margin-left:auto}
+.cyc-btn{appearance:none;border:1px solid var(--line);background:var(--card-bg);color:var(--ink-soft);border-radius:9px;min-width:30px;height:28px;padding:0 7px;font-size:.9em;line-height:1;cursor:pointer;transition:border-color .25s ease,color .25s ease,box-shadow .25s ease}
+.cyc-btn:hover{border-color:var(--card-border);color:var(--ink);box-shadow:0 0 8px var(--card-glow)}
+.cyc-btn[disabled]{opacity:.5;cursor:progress}
+.cyc-phase{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:10px}
+.cyc-badge{font-weight:800;font-size:.86em;padding:3px 12px;border-radius:99px;color:#fff;background:var(--bar)}
+.cyc-card[data-theme="moon"] .cyc-badge{color:#1a1535}
+.cyc-sub{font-weight:700;font-size:.88em;color:var(--ink)}
+.cyc-src{font-size:.66em;font-weight:700;padding:1px 7px;border-radius:6px;border:1px solid var(--line);color:var(--ink-light)}
+.cyc-src.warn{color:#c27c2c;border-color:currentColor}
+.cyc-meta{font-size:.76em;color:var(--ink-soft);margin-top:6px;word-break:break-word}
+.cyc-bar{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:.8em}
+.cyc-bar-k{font-weight:700;color:var(--ink-soft);white-space:nowrap}
+.cyc-bar-track{flex:1;height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.cyc-bar-track i{display:block;height:100%;border-radius:99px;background:var(--bar);transition:width .6s ease}
+.cyc-bar-v{font-weight:800;color:var(--ink);white-space:nowrap}
+
+/* 三行状态：生理状态 / 周期日 / 近期性行为 */
+.cyc-card .rows{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.cyc-card .row-item{display:flex;gap:12px;align-items:flex-start;padding:9px 14px;border-radius:14px;background:linear-gradient(90deg,var(--card-bg),transparent);border:1px solid var(--line)}
+.cyc-card .row-icon{font-size:1.15em;line-height:1.4;flex-shrink:0}
+.cyc-card .row-item>div{flex:1;min-width:0}
+.cyc-card .row-k{font-size:.74em;font-weight:700;color:var(--ink-soft);letter-spacing:.04em}
+.cyc-card .row-v{font-size:.92em;font-weight:600;color:var(--ink);word-break:break-word}
+
+/* 数据小格 */
+.cyc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
+.cyc-tile{padding:7px 10px;border-radius:12px;border:1px solid var(--line);background:var(--card-bg);min-width:0}
+.cyc-tile-k{font-size:.68em;font-weight:700;color:var(--ink-light);letter-spacing:.04em}
+.cyc-tile-v{font-size:.84em;font-weight:600;color:var(--ink);word-break:break-word}
+
+/* 计算过程（默认收起） */
+.cyc-calc{margin-top:10px;border-radius:12px;border:1px dashed var(--line);padding:6px 10px}
+.cyc-calc summary{cursor:pointer;font-size:.78em;font-weight:700;color:var(--ink-soft);user-select:none;-webkit-user-select:none}
+.cyc-calc p{margin:6px 0 0;font-size:.76em;color:var(--ink-soft);word-break:break-word}
+
+/* ---------- 收起时的一行摘要、未结算提示 ---------- */
+.cyc-chip{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink-soft);font-size:.82em;cursor:pointer;user-select:none;-webkit-user-select:none}
+.cyc-chip b{color:var(--ink)}
+.cyc-chip-sep{opacity:.4}
+.cyc-chip-more{margin-left:auto;font-size:.86em;color:var(--ink-light)}
+.cyc-chip.warn{cursor:default;border-color:rgba(226,150,60,.6);color:#b06a1c}
+.cyc-chip.warn[data-theme="moon"]{color:#ffc27a}
+.cyc-chip .cyc-btn{margin-left:auto;height:26px;font-size:.92em}
+
+/* ---------- 弹窗里的日志 ---------- */
+.cyc-log{margin:6px 0 12px;padding-left:18px;text-align:left;font-size:.9em}
+.cyc-log li{margin:3px 0}
+.cyc-log span{opacity:.6;font-size:.9em;margin-right:4px}
+.cyc-pop{text-align:left}
+.cyc-pop pre{white-space:pre-wrap;word-break:break-word;font-size:.85em;opacity:.85}
+
+/* ---------- 设置页 ---------- */
+.cyc-settings .cyc-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0}
+.cyc-settings label.cyc-f{display:flex;flex-direction:column;gap:2px;flex:1 1 130px;min-width:110px;font-size:.9em}
+.cyc-settings label.cyc-f>span{opacity:.75;font-size:.88em}
+.cyc-settings label.cyc-c{display:flex;align-items:center;gap:6px;font-size:.92em;flex:1 1 100%}
+.cyc-settings h4{margin:12px 0 4px;font-size:1em;border-bottom:1px solid var(--SmartThemeBorderColor,rgba(128,128,128,.4));padding-bottom:3px}
+.cyc-settings .cyc-hint{font-size:.82em;opacity:.7;margin:2px 0 6px;line-height:1.5}
+.cyc-settings textarea{width:100%;min-height:70px;font-size:.88em}
+.cyc-settings .cyc-tracked{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.cyc-settings .cyc-tag{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:99px;border:1px solid var(--SmartThemeBorderColor,rgba(128,128,128,.5));font-size:.88em}
+.cyc-settings .cyc-tag i{cursor:pointer;opacity:.7}
+.cyc-settings .cyc-who{font-weight:700}
+
+/* ================= 面板里的图（子宫简笔画、卵子状态、周期日历、近期性行为小框） ================= */
+/* 近期性行为：每人一个小框，圆点颜色表示精子活性 */
+.cyc-card .sperm-wrap{flex:1;min-width:0}
+.cyc-card .sperm-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin-top:6px}
+.cyc-card .sperm-box{padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--card-bg);transition:border-color .35s ease,box-shadow .35s ease,background .8s ease}
+.cyc-card .sperm-box:hover{border-color:var(--card-border);box-shadow:0 0 10px var(--card-glow)}
+.cyc-card .sperm-head{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--ink);transition:color .8s ease}
+.cyc-card .sperm-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;background:var(--dot);box-shadow:0 0 6px var(--dot)}
+.cyc-card .sperm-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cyc-card .sperm-vit{font-size:.72em;font-weight:700;padding:1px 8px;border-radius:99px;color:#fff;background:var(--dot);white-space:nowrap}
+.cyc-card .sperm-amt{font-size:.86em;font-weight:600;color:var(--ink);margin-top:4px;transition:color .8s ease}
+.cyc-card .sperm-amt small{color:var(--ink-soft);font-weight:600}
+.cyc-card .sperm-acts{font-size:.76em;color:var(--ink-soft);margin-top:4px;line-height:1.5;word-break:break-word;transition:color .8s ease}
+.cyc-card .sperm-legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:.7em;color:var(--ink-light);margin-top:6px}
+.cyc-card .sperm-legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:3px;vertical-align:middle;background:var(--dot)}
+/* 知情 / 不知情：她本人知不知道这些精液进了体内（小标签） */
+.cyc-card .sperm-know{flex-shrink:0;display:inline-block;font-size:.58em;font-weight:700;line-height:1.45;padding:0 5px;border-radius:5px;border:1px solid currentColor;white-space:nowrap;vertical-align:middle;opacity:.9}
+.cyc-card .sperm-know.k-y{color:#3f9d74}
+.cyc-card .sperm-know.k-n{color:#9a5bd0}
+.cyc-card .sperm-know.k-p{color:#c27c2c}
+.cyc-card[data-theme="moon"] .sperm-know.k-y{color:#7fdcb0}
+.cyc-card[data-theme="moon"] .sperm-know.k-n{color:#c9a4ff}
+.cyc-card[data-theme="moon"] .sperm-know.k-p{color:#ffc27a}
+.cyc-card .sperm-acts .sperm-know{margin-left:4px;font-size:.8em}
+/* 生理状态：右上角子宫内部简笔画 + 卵子状态小方框 */
+.cyc-card .row-item.egg-row{position:relative}
+.cyc-card .egg-row>div:last-child{padding-right:150px;min-height:156px}
+.cyc-card .egg-art{position:absolute;top:6px;right:8px;width:142px;text-align:center}
+.cyc-card .egg-art svg{width:136px;height:115px;display:block;margin:0 auto;overflow:visible}
+.cyc-card .egg-art .mk{animation:eggFloat 5s ease-in-out infinite}
+@keyframes eggFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+.cyc-card .egg-cap{font-size:.66em;font-weight:700;color:var(--ink-soft);line-height:1.25;margin-top:1px;transition:color .8s ease}
+.cyc-card .egg-cap-ml{font-weight:600;opacity:.8}
+.cyc-card .egg-box{display:inline-flex;align-items:center;gap:8px;margin-top:8px;padding:6px 12px 6px 8px;border-radius:12px;border:1px solid var(--line);background:var(--card-bg);max-width:100%;transition:border-color .35s ease,box-shadow .35s ease}
+.cyc-card .egg-box:hover{border-color:var(--card-border);box-shadow:0 0 10px var(--card-glow)}
+.cyc-card .egg-box svg{width:56px;height:56px;flex-shrink:0;overflow:visible}
+.cyc-card .egg-ink .ovum{fill:var(--egg-fill);stroke:var(--egg-line);stroke-width:2.6}
+.cyc-card .egg-ink .sk{stroke-width:2.4}
+.cyc-card .egg-ink .head{fill:var(--egg-line);stroke:none}
+.cyc-card .egg-ink .tail{stroke-width:1.2}
+.cyc-card .egg-box-k{font-size:.66em;font-weight:700;color:var(--ink-soft);letter-spacing:.05em}
+.cyc-card .egg-box-t{font-size:.86em;font-weight:700;color:var(--ink)}
+.cyc-card .egg-box-d{font-size:.72em;color:var(--ink-soft);line-height:1.4}
+.cyc-card .egg-ink .fl{fill:var(--egg-fill);stroke:var(--egg-line);stroke-width:1.4}
+.cyc-card .egg-ink .ln{fill:none;stroke:var(--egg-line);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.cyc-card .egg-ink .thin{stroke-width:.9}
+.cyc-card .egg-ink .soft{fill:var(--egg-soft);stroke:none}
+.cyc-card .egg-ink .cav{fill:var(--egg-cav);stroke:var(--egg-line);stroke-width:1}
+.cyc-card .egg-ink .dome{fill:var(--egg-cav);stroke:none}
+.cyc-card .egg-ink .vag{fill:var(--egg-body);stroke:none}
+.cyc-card .egg-ink .lining{fill:none;stroke:var(--egg-lining);stroke-linejoin:round}
+.cyc-card .egg-ink .cx{fill:none;stroke:var(--egg-cx);stroke-width:2.4;stroke-linecap:round}
+.cyc-card .egg-ink .cx.closed{stroke-width:3.6}
+.cyc-card .egg-ink .hl{fill:none;stroke:var(--egg-hl);stroke-width:1.5;stroke-linecap:round}
+.cyc-card .egg-ink .ova{fill:var(--egg-body);stroke:var(--egg-line);stroke-width:1.4}
+.cyc-card .egg-ink .drip.on path{animation:eggDrip var(--drip,2.4s) ease-in infinite}
+.cyc-card .egg-ink .drip.on path:nth-child(2){animation-delay:calc(var(--drip,2.4s) / -2)}
+@keyframes eggDrip{0%{transform:translateY(-5px);opacity:0}20%{opacity:1}80%{opacity:1}100%{transform:translateY(7px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.cyc-card .egg-ink .drip.on path{animation:none}}
+.cyc-card .egg-ink .fol{fill:var(--egg-line);stroke:none;opacity:.75}
+.cyc-card .egg-ink .fluid{fill:var(--egg-fluid);stroke:var(--egg-fluid-line);stroke-width:1}
+.cyc-card .egg-ink .blood{fill:#e25d75;stroke:none}
+.cyc-card .egg-ink .dash{stroke-dasharray:2.5 2}
+.cyc-card .egg-ink .faint{opacity:.45}
+.cyc-card .egg-ink .num{font-size:10px;font-weight:700;fill:var(--egg-line);stroke:none}
+.cyc-card[data-theme="sun"] .egg-ink{--egg-line:#d77a9c;--egg-body:#ffe6ee;--egg-cx:#f0476a;--egg-hl:rgba(255,255,255,.85);--egg-fill:#fff1f6;--egg-soft:#ffb3cd;--egg-lining:#f59ab9;--egg-cav:#ffdbe8;--egg-fluid:#fffaea;--egg-fluid-line:#ead9b0}
+.cyc-card[data-theme="moon"] .egg-ink{--egg-line:#c4b5ff;--egg-body:#3a2a55;--egg-cx:#ff7d96;--egg-hl:rgba(255,255,255,.3);--egg-fill:rgba(196,181,255,.14);--egg-soft:rgba(255,160,200,.55);--egg-lining:#b56d98;--egg-cav:#2b2147;--egg-fluid:rgba(255,248,225,.85);--egg-fluid-line:rgba(240,220,170,.7)}
+@container cyc (max-width:600px){.cyc-card .egg-row>div:last-child{padding-right:112px;min-height:120px}.cyc-card .egg-art{width:108px;right:4px}.cyc-card .egg-art svg{width:104px;height:88px}}
+/* 周期日：一天一格，颜色表示当天受孕率 */
+.cyc-card .cal-head{font-size:.86em;font-weight:600;color:var(--ink);margin-top:2px;transition:color .8s ease}
+.cyc-card .cal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:11px 5px;margin-top:12px}
+.cyc-card .cal-day{position:relative;height:38px;border-radius:9px;border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;color:var(--ink);transition:box-shadow .3s ease,transform .2s ease}
+.cyc-card .cal-day b{font-size:.8em}
+.cyc-card .cal-day small{font-size:.6em;font-weight:700;opacity:.92}
+.cyc-card .cal-day.zero{background:transparent;color:var(--ink-light)}
+/* 今天：用和受孕率红粉色完全不同的颜色（日光靛蓝、月光青色）粗描边 + 头顶“今天”小牌子 */
+.cyc-card .cal-day.today{border-color:transparent;box-shadow:0 0 0 2.5px var(--cal-today),0 3px 10px var(--cal-today-glow);transform:translateY(-1px) scale(1.06);z-index:1}
+.cyc-card .cal-today-tag{position:absolute;top:-9px;left:50%;transform:translateX(-50%);font-size:.56em;font-weight:800;line-height:1;padding:2px 4px;border-radius:5px;background:var(--cal-today);color:var(--cal-today-ink);white-space:nowrap;letter-spacing:.05em;pointer-events:none}
+.cyc-card[data-theme="sun"]{--cal-today:#4a3fd6;--cal-today-ink:#fff;--cal-today-glow:rgba(74,63,214,.35)}
+.cyc-card[data-theme="moon"]{--cal-today:#5fe1ff;--cal-today-ink:#10233a;--cal-today-glow:rgba(95,225,255,.35)}
+.cyc-card .cal-day.ov::before{content:'✦';position:absolute;top:-8px;right:-4px;font-size:.8em;color:#f0a830;text-shadow:0 0 6px rgba(240,168,48,.6)}
+.cyc-card .cal-day.period::after{content:'';position:absolute;bottom:3px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:#e25d75}
+.cyc-card .cal-legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:.7em;color:var(--ink-light);margin-top:8px}
+.cyc-card .cal-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:3px;vertical-align:middle;border:1px solid var(--line)}
+.cyc-card .cal-legend i.pd{width:5px;height:5px;border-radius:50%;background:#e25d75;border:none}
+.cyc-card .cal-legend i.td{background:transparent;border:2px solid var(--cal-today)}
+.cyc-card .cal-legend b{color:#f0a830}
+@container cyc (max-width:600px){.cyc-card .cal-grid{grid-template-columns:repeat(auto-fill,minmax(30px,1fr));gap:4px}.cyc-card .cal-day{height:34px}}
