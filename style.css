@@ -103,6 +103,7 @@
 .cyc-settings .cyc-tag{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:99px;border:1px solid var(--SmartThemeBorderColor,rgba(128,128,128,.5));font-size:.88em}
 .cyc-settings .cyc-tag i{cursor:pointer;opacity:.7}
 .cyc-settings .cyc-who{font-weight:700}
+.cyc-settings .menu_button{white-space:nowrap;flex-shrink:0;width:auto}
 
 /* ================= 面板里的图（子宫简笔画、卵子状态、周期日历、近期性行为小框） ================= */
 /* 近期性行为：每人一个小框，圆点颜色表示精子活性 */
