@@ -77,7 +77,7 @@ export const DEFAULT_SETTINGS = {
   species_profiles: DEFAULT_SPECIES_PROFILES,
   inject: { position: 1, depth: 1, role: 0 }, // position 1 = 聊天记录内按深度插入；role 0 = system
   rules: '', // 留空用内置的写作须知
-  panel: { theme: 'sun', show: 'latest', toast: true }, // show: latest 只展开最新一楼 | all 全部展开 | none 不显示
+  panel: { theme: 'sun', show: 'latest', toast: true, bar: true }, // show: latest 只展开最新一楼 | all 全部展开 | none 不显示；bar：输入框上方的按钮栏
 };
 
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);

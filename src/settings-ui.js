@@ -127,7 +127,7 @@ ${sel('data-k="panel.theme"', '配色', [
   ['moon', '月光'],
 ])}
 </div>
-<div class="cyc-row">${chk('data-k="panel.toast" data-t="bool"', '结算有结果时在右上角提示')}</div>
+<div class="cyc-row">${chk('data-k="panel.bar" data-t="bool"', '在输入框上方显示按钮栏（重新解析、登记角色、修正状态、结算日志…）')}${chk('data-k="panel.toast" data-t="bool"', '结算有结果时在右上角提示')}</div>
 <div class="cyc-row">
 ${sel('data-k="inject.position" data-t="num"', '注入位置', [
   ['1', '聊天记录内（按深度）'],

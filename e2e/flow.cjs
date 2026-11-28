@@ -73,6 +73,10 @@ let stage = '启动';
   await page.evaluate(() => SillyTavern.getContext().selectCharacterById(0));
   await page.waitForFunction(() => SillyTavern.getContext().chat.length >= 1 && document.querySelector('#chat .mes'), null, { timeout: 30000 });
   await page.waitForTimeout(1500);
+  // 每次都新开一个聊天，不受上一次测试留下的楼层影响
+  await page.evaluate(async () => { await SillyTavern.getContext().executeSlashCommandsWithOptions('/newchat'); });
+  await page.waitForFunction(() => SillyTavern.getContext().chat.length === 1 && document.querySelectorAll('#chat .mes').length === 1, null, { timeout: 30000 });
+  await page.waitForTimeout(1000);
   const C = fn => page.evaluate(fn);
   const send = async text => {
     const n0 = await page.evaluate(() => SillyTavern.getContext().chat.length);

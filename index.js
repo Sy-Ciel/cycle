@@ -60,7 +60,10 @@ const core = createCore({
 ui = createUi(core, { ctx, toast, onSettings: () => settingsUi?.refresh() });
 settingsUi = createSettingsUi(core, {
   toast,
-  onChange: () => ui.renderAll(true),
+  onChange: () => {
+    ui.refreshBar();
+    ui.renderAll(true);
+  },
   reparse: () => {
     const id = core.lastAssistantId();
     if (id < 0) return toast('warning', '当前聊天还没有 AI 回复');
@@ -83,6 +86,7 @@ function start() {
     settingsUi.mount();
     settingsUi.refresh();
     ui.mount();
+    ui.refreshBar();
     ui.renderAll(true);
   };
 

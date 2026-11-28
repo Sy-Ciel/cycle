@@ -110,9 +110,9 @@ export function createUi(core, env) {
     const c = ctx();
     return c.callGenericPopup(html, c.POPUP_TYPE?.[type] ?? 1, value, opts);
   }
-  async function editState(id) {
+  async function editState(id, name = active) {
     const panels = core.panelsAt(id).filter(x => !x.inactive);
-    const target = panels.find(x => x.name === active) || panels[0];
+    const target = panels.find(x => x.name === name) || panels[0];
     if (!target) return env.toast?.('warning', '这一楼没有可以修正的档案');
     const text = core.editableText(id, target.name);
     if (text === null) return;
@@ -138,12 +138,121 @@ export function createUi(core, env) {
     if (!core.parserReady()) return env.toast?.('warning', `${core.parserConfigError()}。请先在扩展设置的“解析模型”里填写`);
     busy.add(id);
     renderMessage(id);
+    refreshBar();
     try {
       await core.reparse(id);
     } finally {
       busy.delete(id);
       renderAll();
+      refreshBar();
     }
+  }
+
+  // ---------------- 输入框上方的按钮栏 ----------------
+  const BAR = [
+    ['reparse', '↻ 重新解析', '用解析模型重新解析最新一楼（不会重新生成正文）'],
+    ['track', '＋ 登记角色', '在当前聊天里多追踪一个角色'],
+    ['untrack', '－ 移除角色', '在当前聊天里停止追踪某个角色'],
+    ['edit', '✎ 修正状态', '修正最新一楼某个角色的状态'],
+    ['log', '📜 日志', '查看最新一楼的结算日志'],
+    ['prompts', '📝 提示词', '给解析模型加自定义提示词'],
+  ];
+  /** 弹一个下拉框让用户选一项；取消时返回 null */
+  async function choose(title, options) {
+    const box = doc.createElement('div');
+    box.className = 'cyc-pop';
+    box.innerHTML = `<b>${safe(title)}</b><select class="text_pole" style="margin-top:8px">${options.map(([v, t]) => `<option value="${safe(v)}">${safe(t)}</option>`).join('')}</select>`;
+    const ok = await popup(box, 'CONFIRM', '', { okButton: '确定', cancelButton: '取消' });
+    return ok === 1 || ok === true ? box.querySelector('select').value : null;
+  }
+  const afterTracking = () => {
+    core.refreshPrompt();
+    renderAll(true);
+    env.onSettings?.();
+  };
+  async function barTrack() {
+    const name = await popup('<div class="cyc-pop"><b>登记要追踪的角色</b><div style="font-size:.85em;opacity:.75">填她在剧情里的名字。只对当前聊天生效；她的参数在扩展设置的“正在编辑”里选她的名字修改。</div></div>', 'INPUT', '', { okButton: '登记', cancelButton: '取消' });
+    if (typeof name !== 'string' || !name.trim()) return;
+    if (!core.trackCharacter(name)) return env.toast?.('warning', `${name.trim()} 已经在追踪了`);
+    const seeded = core.seedSubject(name);
+    env.toast?.('success', seeded ? `已登记 ${name.trim()}，并在最新一楼为她建档` : `已登记 ${name.trim()}，下一次回复后为她建档`);
+    afterTracking();
+  }
+  async function barUntrack() {
+    const list = core.subjects();
+    if (!list.length) return env.toast?.('warning', '当前聊天没有在追踪任何角色');
+    const pick = await choose('在当前聊天里停止追踪谁？（已有的档案不会删除）', list.map(x => [x.name, x.isUser ? `${x.name}（当前 user）` : x.name]));
+    if (pick === null) return;
+    const subj = list.find(x => x.name === pick);
+    if (subj?.isUser) core.setUserTracked(false);
+    else core.untrackCharacter(pick);
+    env.toast?.('success', subj?.isUser ? `本聊天不再追踪 ${pick}。想恢复，在扩展设置里勾上“追踪当前 user”` : `本聊天不再追踪 ${pick}`);
+    afterTracking();
+  }
+  async function barEdit() {
+    const id = latestStateId();
+    if (id < 0) return env.toast?.('warning', '当前聊天还没有档案');
+    const names = core.panelsAt(id).filter(x => !x.inactive).map(x => x.name);
+    if (!names.length) return env.toast?.('warning', '最新一楼没有可以修正的档案');
+    const name = names.length > 1 ? await choose('修正谁的状态？', names.map(n => [n, n])) : names[0];
+    if (name !== null) await editState(id, name);
+  }
+  async function barPrompts() {
+    const p = core.settings().parser;
+    const box = doc.createElement('div');
+    box.className = 'cyc-pop';
+    box.innerHTML = `<h3>解析提示词</h3><div style="font-size:.85em;opacity:.75">只影响解析模型（↻ 重新解析时用），不影响正文。可以用 {{user}}、{{char}}。</div>
+<label style="display:block;margin-top:8px">放在提示词最前面（例如身份设定）<textarea class="text_pole" data-f="head" rows="5" style="width:100%"></textarea></label>
+<label style="display:block;margin-top:8px">补充抽取规则（例如本卡特有的说法、谁是谁）<textarea class="text_pole" data-f="extra" rows="7" style="width:100%"></textarea></label>`;
+    const head = box.querySelector('[data-f="head"]');
+    const extra = box.querySelector('[data-f="extra"]');
+    head.value = p.head_prompt || '';
+    extra.value = p.extra_prompt || '';
+    const ok = await popup(box, 'CONFIRM', '', { wide: true, okButton: '保存', cancelButton: '取消' });
+    if (!(ok === 1 || ok === true)) return;
+    p.head_prompt = head.value;
+    p.extra_prompt = extra.value;
+    core.saveSettings();
+    env.onSettings?.();
+    env.toast?.('success', '解析提示词已保存');
+  }
+  function onBarClick(e) {
+    const el = e.target.closest?.('[data-bar]');
+    if (!el || el.classList.contains('busy')) return;
+    const act = el.dataset.bar;
+    if (act === 'reparse') {
+      const id = core.lastAssistantId();
+      if (id < 0) return env.toast?.('warning', '当前聊天还没有 AI 回复');
+      reparse(id);
+    } else if (act === 'track') barTrack();
+    else if (act === 'untrack') barUntrack();
+    else if (act === 'edit') barEdit();
+    else if (act === 'log') {
+      const id = latestStateId();
+      if (id < 0) return env.toast?.('warning', '当前聊天还没有档案');
+      showLog(id);
+    } else if (act === 'prompts') barPrompts();
+  }
+  /** 把按钮栏放到输入框上方（酒馆自带的快速回复栏下面）；设置里可以关掉 */
+  function refreshBar() {
+    const s = core.settings();
+    let bar = doc.getElementById('cyc-bar');
+    if (!s.enabled || s.panel.bar === false) {
+      bar?.remove();
+      return;
+    }
+    if (!bar) {
+      const form = doc.getElementById('send_form');
+      if (!form) return;
+      bar = doc.createElement('div');
+      bar.id = 'cyc-bar';
+      bar.innerHTML = BAR.map(([act, label, title]) => `<div class="cyc-bar-btn" data-bar="${act}" title="${safe(title)}">${label}</div>`).join('');
+      bar.addEventListener('click', onBarClick);
+      const qr = form.querySelector(':scope > #qr--bar');
+      if (qr) qr.insertAdjacentElement('afterend', bar);
+      else form.prepend(bar);
+    }
+    bar.querySelector('[data-bar="reparse"]').classList.toggle('busy', busy.size > 0);
   }
 
   // ---------------- 点击 ----------------
@@ -187,5 +296,5 @@ export function createUi(core, env) {
     renderAll();
   }
 
-  return { mount, renderMessage, renderAll, renderSoon, reparse, editState, showLog, popup };
+  return { mount, renderMessage, renderAll, renderSoon, reparse, editState, showLog, popup, refreshBar };
 }

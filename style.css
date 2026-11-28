@@ -91,6 +91,13 @@
 .cyc-pop{text-align:left}
 .cyc-pop pre{white-space:pre-wrap;word-break:break-word;font-size:.85em;opacity:.85}
 
+/* ---------- 输入框上方的按钮栏（样式跟着酒馆主题走） ---------- */
+#cyc-bar{order:1;width:100%;max-width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;padding:3px 4px;opacity:.75;transition:opacity .2s ease}
+#cyc-bar:hover{opacity:1}
+#cyc-bar .cyc-bar-btn{color:var(--SmartThemeBodyColor);border:1px solid var(--SmartThemeBorderColor);border-radius:10px;padding:2px 7px;cursor:pointer;font-size:.85em;line-height:1.4;white-space:nowrap;user-select:none;-webkit-user-select:none;transition:background-color .2s ease}
+#cyc-bar .cyc-bar-btn:hover{background-color:rgba(128,128,128,.3)}
+#cyc-bar .cyc-bar-btn.busy{opacity:.45;cursor:progress}
+
 /* ---------- 设置页 ---------- */
 .cyc-settings .cyc-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0}
 .cyc-settings label.cyc-f{display:flex;flex-direction:column;gap:2px;flex:1 1 130px;min-width:110px;font-size:.9em}
