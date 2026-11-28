@@ -580,3 +580,75 @@ test('解析模型输出的容错：代码块、注释、尾逗号', () => {
   const raw = '好的：\n```json\n{\n  "now": "2026-09-14 22:00", // 时间\n  "events": [],\n  "note": "无",\n}\n```';
   assert.equal(extractJson(raw).now, '2026-09-14 22:00');
 });
+
+test('检查 / 扫描 / 魔法探测：能得知这一刻的全部精确数据（排卵时间、受精率 × 着床率 = 受孕率、每个人的份额）', () => {
+  const { E, st, ov } = fresh(3);
+  const t = ov - 30;
+  const s = E.step(st, { now: iso(t + 2), events: [sex(t, '阿杰'), sex(t + 1, '阿明', { volume: 'large' })] }).state;
+  const cf = E.computeFertility(s, s.cycle.ov);
+  const text = E.examText(s);
+  const pct1 = x => `${(Math.round(x * 1000) / 10).toFixed(1)}%`;
+  assert.match(text, /^周期第 \d+ 天 \/ 共 28 天（易孕期·排卵前\d天）；排卵预计在 \d\d\.\d\d \d\d:\d\d（周期第 14 天）；体内有活力的精液共 [\d.]+ml（阿明 [\d.]+ml 占 \d+%、阿杰 [\d.]+ml 占 \d+%）/);
+  assert.ok(text.includes(`受精率 ${pct1(cf.pFert)} × 着床率 ${pct1(cf.pImpl)} = 本周期受孕率 ${pct1(cf.pConc)}`), '和结算用的是同一组数字');
+  assert.ok(text.includes(`（其中 ${cf.parts.map(x => `${x.p} ${pct1(x.pConc)}`).join('、')}）`), '每个人各占多少');
+  assert.match(text, /今天若有一次正常量的无套内射，受孕率约 [\d.]+%；不怀孕的话，下次月经预计 2026\.01\.29$/);
+  // 只读档案里常驻这一行；还没做过检查时没有“上次检查”
+  const ai = E.renderAiStatus(s, '小雪');
+  assert.ok(ai.includes(`◆ 精确数据（平时任何角色都不知道；剧情里做了检查、扫描或魔法探测时才能得知，届时照这里写）：${text}`));
+  assert.doesNotMatch(ai, /上次检查/);
+  // 体内没有精液时
+  assert.match(E.examText(st), /体内没有有活力的精液；体内没有能存活到排卵的精液，目前受孕率 0%（若受精，着床率约 [\d.]+%）/);
+});
+
+test('检查：记下当时查到的内容，之后的档案里带着“上次检查”；换了周期就不再算数；关掉功能则忽略', () => {
+  const { E, st, ov } = fresh(3);
+  const t = ov - 30;
+  let s = E.step(st, { now: iso(t + 1), events: [sex(t, '阿杰')] }).state;
+  const r = E.step(s, { now: iso(t + 5), events: [], exam: { time: iso(t + 3) } });
+  assert.ok(r.notes.includes('🔬 检查：得知了此刻的精确数据'));
+  assert.equal(r.state.exam.t, t + 3);
+  assert.match(r.state.exam.text, /本周期受孕率 [\d.]+%/);
+  const ai = E.renderAiStatus(r.state, '小雪');
+  assert.ok(ai.includes(`◆ 上次检查（${E.fmtFull(t + 3)}）：小雪和当时在场的人已经得知——${r.state.exam.text}。那之后的变化要再检查才知道。`));
+  // 时间没写：按本段结束时
+  assert.equal(E.step(s, { now: iso(t + 5), events: [], exam: true }).state.exam.t, t + 5);
+  // 进入下一个周期后，上次检查的内容不再提（这里用没有性行为的周期，免得她怀孕）
+  const checked = E.step(st, { now: iso(t + 5), events: [], exam: { time: iso(t + 3) } }).state;
+  assert.match(E.renderAiStatus(checked, '小雪'), /◆ 上次检查/);
+  const next = E.step(checked, { now: iso(ov + 24 * 30), events: [] }).state;
+  assert.ok(next.cycle.start > t + 3);
+  assert.doesNotMatch(E.renderAiStatus(next, '小雪'), /上次检查/);
+  assert.match(E.renderAiStatus(next, '小雪'), /◆ 精确数据/);
+  // 关掉功能：不记检查，档案里也没有这一行
+  const { E: E0, st: st0 } = fresh(3, { features: { exam: false } });
+  const off = E0.step(st0, { now: iso(t + 5), events: [], exam: { time: iso(t + 3) } });
+  assert.equal(off.state.exam, undefined);
+  assert.equal(off.notes.length, 0);
+  assert.doesNotMatch(E0.renderAiStatus(off.state, '小雪'), /精确数据|上次检查/);
+});
+
+test('检查：受精后着床前能看到受精卵和着床率；怀孕后不受验孕时机限制，直接确认怀孕和孩子父亲', () => {
+  const A = createBioEngine(makeCfg(), () => 0.01); // 随机数很小：必定受精、着床
+  let s = A.step(null, { now: '2026-01-01 00:00', events: [] }).state;
+  const ov = s.cycle.ov;
+  s = A.step(s, { now: iso(ov + 40), events: [sex(ov - 8, '阿杰')] }).state;
+  assert.equal(s.fert.result, 'fertilized');
+  assert.match(A.examText(s), /排卵已于 [^；]*；[^；]*；已受精：受精卵 \d+ 枚（子1 人类 [男女]，父亲 阿杰[^）]*），还没有着床；预计 \d\d\.\d\d \d\d:\d\d 前后着床，着床率 [\d.]+%$/);
+  // 着床后才过了几天，普通验孕还测不出来；检查可以直接确认
+  const early = A.step(s, { now: iso(s.fert.implantT + 24), events: [] }).state;
+  assert.ok(early.preg && early.aware === '未察觉');
+  const plain = A.step(early, { now: iso(early.now + 1), events: [], awareness: { confirmed: true } }).state;
+  assert.equal(plain.aware, '未察觉', '普通验孕：hCG 还测不出来');
+  const r = A.step(early, { now: iso(early.now + 1), events: [], exam: { time: null } });
+  assert.equal(r.state.aware, '已确认怀孕且知晓父亲');
+  assert.equal(r.state.fatherKnown, true);
+  assert.ok(r.notes.some(n => n === '🔬 检查：得知了此刻的精确数据，确认了怀孕和孩子父亲'));
+  assert.match(r.state.exam.text, /^已怀孕，孕 \d+ 周\+\d+ 天，[^；]*；孩子父亲 阿杰；受孕于 [^；]* 的排卵，[^；]* 前后着床；预产期 \d{4}\.\d\d\.\d\d$/);
+  const ai = A.renderAiStatus(r.state, '小雪');
+  assert.doesNotMatch(ai, /【隐藏】/, '查过之后怀孕和父亲不再是隐藏内容');
+  assert.match(ai, /◆ 上次检查（[^）]*）：小雪和当时在场的人已经得知——已怀孕/);
+  // 没受精的周期
+  const B = fresh(3);
+  const none = B.E.step(B.st, { now: iso(B.ov + 48), events: [] }).state;
+  assert.match(B.E.examText(none), /本周期排卵时体内没有有效精液，没有受精；下次月经预计 2026\.01\.29$/);
+});

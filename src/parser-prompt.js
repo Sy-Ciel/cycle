@@ -35,6 +35,7 @@ JSON 结构（所有键都必须出现；// 后面是说明）：
       "pregnancy_end": null,         // 本段发生分娩、流产、人流，或把卵子/受精卵/胚胎取出（不论是否受精、是否已经着床；没怀孕时取卵也算），或用其他手段终止怀孕：
                                      //   {"type": "birth 分娩 | miscarriage 流产 | abortion 人流/药流/其他手段终止 | removal 取出卵子、受精卵或胚胎", "time": "YYYY-MM-DD HH:mm"}
       "wash": null,                  // 本段把她阴道/子宫里的精液彻底清掉（冲洗、灌洗、洗子宫、用器具吸出、抠出等）：{"time": "YYYY-MM-DD HH:mm"}；只擦拭外阴、普通洗澡不算
+      "exam": null,                  // 本段她接受了能看到体内情况的检查（医生检查、B超、验血，高科技扫描仪，魔法探测，或其他等效手段）：{"time": "YYYY-MM-DD HH:mm"}；只是问诊、聊天不算
       "breastfeeding": null,         // 本段明确开始哺乳 true / 明确停止哺乳、回奶 false；未提及 null
       "zones": []                    // {{ZONES_RULE}}
     }
@@ -105,13 +106,16 @@ JSON 结构（所有键都必须出现；// 后面是说明）：
             wash: {
               anyOf: [{ type: 'null' }, { type: 'object', properties: { time: { type: ['string', 'null'] } }, required: ['time'], additionalProperties: false }],
             },
+            exam: {
+              anyOf: [{ type: 'null' }, { type: 'object', properties: { time: { type: ['string', 'null'] } }, required: ['time'], additionalProperties: false }],
+            },
             breastfeeding: { type: ['boolean', 'null'] },
             zones: {
               type: 'array',
               items: { type: 'object', properties: { part: { type: 'string' }, level: { type: 'integer' } }, required: ['part', 'level'], additionalProperties: false },
             },
           },
-          required: ['name', 'emergency_contraception', 'contraception_change', 'awareness', 'pregnancy_end', 'wash', 'breastfeeding', 'zones'],
+          required: ['name', 'emergency_contraception', 'contraception_change', 'awareness', 'pregnancy_end', 'wash', 'exam', 'breastfeeding', 'zones'],
           additionalProperties: false,
         },
       },

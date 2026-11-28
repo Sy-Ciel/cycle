@@ -905,6 +905,8 @@ function createBioEngine(cfg, rngIn) {
     }
     const wash = parsed.wash;
     if (wash) evs.push({ kind: 'wash', t: clamp((typeof wash === 'object' ? parseTime(wash.time) : null) ?? now, st.now, now) });
+    const exam = parsed.exam;
+    if (exam && F.exam !== false) evs.push({ kind: 'exam', t: clamp((typeof exam === 'object' ? parseTime(exam.time) : null) ?? now, st.now, now) });
     evs.sort((a, b) => a.t - b.t);
 
     for (const item of evs) {
@@ -918,6 +920,7 @@ function createBioEngine(cfg, rngIn) {
         st.contra = item.ev;
       } else if (item.kind === 'end') applyPregEnd(st, { ...item.ev, t: item.t }, notes);
       else if (item.kind === 'wash') applyWash(st, item.t, notes);
+      else if (item.kind === 'exam') applyExam(st, item.t, notes);
     }
     advanceTo(st, now, notes);
 
@@ -1373,7 +1376,7 @@ function createBioEngine(cfg, rngIn) {
     fmtCtx = st;
     const u = userName || '{{user}}';
     const L = [];
-    if (st.timeKnown === false) L.push(`◆ 档案时间：${fmtFull(st.now)}（故事尚未给出具体日期：请按角色卡/开场白的设定定下日期，写在本次回复末尾的 bio_time 里）`);
+    if (st.timeKnown === false) L.push(`◆ 档案时间：${fmtFull(st.now)}（故事尚未给出具体日期：请按角色卡/开场白的设定定下日期，写在本次回复末尾的记录里）`);
     else L.push(`◆ 档案时间：${fmtFull(st.now)}（下一段剧情从此时之后开始）`);
     const milk = milkAt(st, st.now);
     if (st.preg) {
@@ -1421,7 +1424,69 @@ function createBioEngine(cfg, rngIn) {
     L.push(`◆ 长期避孕：${contraInfo(st.contra).name}`);
     L.push(`◆ 泌乳：${milk.ml > 0 ? `${milk.ml} ml/天（${milk.kind}）` : '无'}｜累计生产：${st.births} 次`);
     if (F.zones && Object.keys(st.zones).length) L.push(`◆ 敏感带：${Object.entries(st.zones).map(([k, n]) => `${k} ${zoneLevel(n)}级`).join('、')}`);
+    if (F.exam !== false) {
+      L.push(`◆ 精确数据（平时任何角色都不知道；剧情里做了检查、扫描或魔法探测时才能得知，届时照这里写）：${examText(st)}`);
+      const ex = st.exam;
+      // 上次检查的结果：还在同一个周期 / 同一次怀孕 / 同一段恢复期里才算数
+      const still = ex && ((st.preg && ex.t >= st.preg.lmp) || (st.cycle && ex.t >= st.cycle.start) || (!st.preg && !st.cycle && st.post && ex.t >= st.post.start));
+      if (still) L.push(`◆ 上次检查（${fmtFull(ex.t)}）：${u}和当时在场的人已经得知——${ex.text}。那之后的变化要再检查才知道。`);
+    }
     return L.join('\n');
+  }
+
+  // ---------------- 检查 / 扫描 / 魔法探测能得知的精确数据（这一刻、这个周期的全部准确内容） ----------------
+  function examText(st) {
+    fmtCtx = st;
+    const P = [];
+    const res = reservoirNow(st);
+    const spermTxt = res.S > 0.001 ? `体内有活力的精液共 ${round(res.S, 2)}ml（${res.list.map(x => `${x.p} ${round(x.e, 2)}ml 占 ${pct(x.share, 0)}`).join('、')}）` : '体内没有有活力的精液';
+    if (st.preg) {
+      const p = st.preg;
+      const ga = Math.max(0, Math.floor((st.now - p.lmp) / 24));
+      const fp = fetusParts(p);
+      P.push(`已怀孕，孕 ${Math.floor(ga / 7)} 周+${ga % 7} 天，${fp.label}（${fp.kids}）`);
+      P.push(`孩子父亲 ${[...new Set(p.fetuses.map(f => f.father))].join('、')}`);
+      if (Number.isFinite(p.ov)) P.push(`受孕于 ${fmtShort(p.ov)} 的排卵${Number.isFinite(p.implantT) ? `，${fmtShort(p.implantT)} 前后着床` : ''}`);
+      P.push(`预产期 ${fmtDate(p.edd)}`);
+    } else if (!st.cycle && st.post) {
+      P.push(`尚未恢复排卵，目前不会怀孕${Number.isFinite(st.post.resume) ? `，预计 ${fmtDate(st.post.resume)} 前后恢复月经周期` : ''}`);
+      P.push(spermTxt);
+    } else if (st.cycle) {
+      const c = st.cycle;
+      const ph = cyclePhase(st);
+      const f = st.fert;
+      P.push(`周期第 ${ph.day} 天 / 共 ${c.len} 天（${ph.label}）`);
+      P.push(`排卵${st.now >= c.ov ? '已于' : '预计在'} ${fmtShort(c.ov)}（周期第 ${ph.ovDay} 天）`);
+      P.push(spermTxt);
+      if (!c.resolved) {
+        const cf = computeFertility(st, c.ov);
+        if (cf.S > 0) P.push(`照现在体内的精液算，受精率 ${pct(cf.pFert, 1)} × 着床率 ${pct(cf.pImpl, 1)} = 本周期受孕率 ${pct(cf.pConc, 1)}${cf.parts.length > 1 ? `（其中 ${cf.parts.map(x => `${x.p} ${pct(x.pConc, 1)}`).join('、')}）` : ''}`);
+        else P.push(`体内没有能存活到排卵的精液，目前受孕率 0%（若受精，着床率约 ${pct(cf.pImpl, 1)}）`);
+        const today = cycleOdds(st)[ph.day - 1];
+        if (today !== undefined) P.push(`今天若有一次正常量的无套内射，受孕率约 ${today}%`);
+        P.push(`不怀孕的话，下次月经预计 ${fmtDate(cycleEnd(c))}`);
+      } else if (!f || f.result === 'none') P.push(`本周期排卵时体内没有有效精液，没有受精；下次月经预计 ${fmtDate(cycleEnd(c))}`);
+      else if (f.result === 'failed') P.push(`本周期没有受精（当时受精率 ${pct(f.calc.pFert, 1)}）；下次月经预计 ${fmtDate(cycleEnd(c))}`);
+      else if (f.result === 'fertilized') {
+        const p = implantProb(ageAt(st, f.implantT), f.implantDay);
+        P.push(`已受精：受精卵 ${f.embryos.length} 枚（${f.embryos.map((e, i) => `子${i + 1} ${e.race} ${e.sex}，父亲 ${e.father}`).join('；')}），还没有着床`);
+        P.push(`预计 ${fmtShort(f.implantT)} 前后着床，着床率 ${pct(p, 1)}`);
+      } else P.push(`受精卵没能着床（当时着床率 ${pct(f.implP, 1)}），本周期没有怀孕；下次月经预计 ${fmtDate(cycleEnd(c))}`);
+    }
+    return P.join('；');
+  }
+  /** 剧情里做了检查：记下当时查到的内容；怀孕时等于确认了怀孕和孩子父亲（不受验孕时机限制） */
+  function applyExam(st, t, notes) {
+    st.exam = { t, text: examText(st) };
+    let extra = '';
+    if (st.preg) {
+      st.fatherKnown = true;
+      if (st.aware !== AWARE_ORDER[3]) {
+        st.aware = AWARE_ORDER[3];
+        extra = '，确认了怀孕和孩子父亲';
+      }
+    }
+    log(st, t, `🔬 检查：得知了此刻的精确数据${extra}`, notes);
   }
 
   // ---------------- 手动修正 ----------------
@@ -1566,6 +1631,7 @@ function createBioEngine(cfg, rngIn) {
     parseLegacyPanel,
     parseTime,
     anchorText,
+    examText,
     fmtIso,
     fmtFull,
     milkAt,

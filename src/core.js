@@ -69,7 +69,7 @@ export const DEFAULT_SETTINGS = {
   defaults: { ...DEFAULT_PROFILE }, // 没有专属参数的角色用这份
   profiles: {}, // { 键: { name, ...参数 } }；键 = 'p:人设头像文件名' 或 'n:名字'
   partners: {}, // 射精方个别设定 { 名字: { volume_ml, fertility, age, species } }
-  features: { xeno: false, zones: false, miscarriage: false, auto_birth: true },
+  features: { xeno: false, zones: false, miscarriage: false, auto_birth: true, exam: true }, // exam：检查 / 扫描 / 魔法探测可以得知精确数据
   twins: { multiple_ovulation_rate: 0.025, monozygotic_rate: 0.004 },
   capacity_ml: 25,
   overflow_per_hour: 0.2,
@@ -249,6 +249,7 @@ export function createCore(env) {
       awareness: extra.awareness || {},
       pregnancy_end: extra.pregnancy_end ?? null,
       wash: extra.wash ?? null,
+      exam: extra.exam ?? null,
       breastfeeding: extra.breastfeeding ?? null,
       zones: Array.isArray(extra.zones) ? extra.zones : [],
     };
@@ -357,7 +358,7 @@ export function createCore(env) {
     const { state } = findStateBefore(upto);
     const who = `追踪对象：${list.map(x => `${x.name}${x.isUser ? '（玩家角色）' : ''}`).join('、')}`;
     const status = state ? statusText(state, list) || '（当前没有追踪中的角色）' : '（尚无记录：本轮回复后会自动建档）';
-    return buildRules({ rules: s.rules, status: `${who}\n${status}`, mode: s.mode, names: list.map(x => x.name), zones: !!s.features.zones });
+    return buildRules({ rules: s.rules, status: `${who}\n${status}`, mode: s.mode, names: list.map(x => x.name), zones: !!s.features.zones, exam: s.features.exam !== false });
   }
   function refreshPrompt(opts) {
     try {
@@ -636,7 +637,7 @@ ${text}
     saveChatSoon();
     refreshPrompt();
     env.onChange?.(id);
-    for (const n of notes) if (/🎲|👶|⚠|💔|💊|🚿|🩺/.test(n)) toast('success', n);
+    for (const n of notes) if (/🎲|👶|⚠|💔|💊|🚿|🩺|🔬/.test(n)) toast('success', n);
     return { ok: true, src, notes };
   }
 

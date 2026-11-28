@@ -197,6 +197,18 @@ let stage = '启动';
   await page.locator(`#chat .mes[mesid="${idE}"]`).screenshot({ path: path.join(process.env.SHOT_DIR || require('os').tmpdir(), 'flow_F_moon.png') });
   await page.locator(`#chat .mes[mesid="${idE}"] [data-act="theme"]`).click();
 
+  // ---- I. 检查：正文记录里写了 exam，档案记下当时查到的精确数据 ----
+  stage = 'I. 检查与探测';
+  mainReplies.push(`医生打开扫描仪，把结果念给她听。\n${rec({ now: '2026-09-13 21:00', events: [], subjects: [{ name: 'User', exam: { time: '2026-09-13 20:30' } }] })}`);
+  await send('（去做检查）');
+  const idI = await lastId();
+  await waitSettled(idI);
+  await page.waitForSelector(`#chat .mes[mesid="${idI}"] .cyc-card`, { timeout: 15000 });
+  const reqI = requests.filter(r => !r.isParser).pop().body;
+  const sysI = reqI.messages.map(m => (typeof m.content === 'string' ? m.content : '')).join('\n');
+  out.I = await page.evaluate(i => { const st = SillyTavern.getContext().chat[i].extra.cycle.state.subjects.User; return { examAt: st.exam?.t, examText: (st.exam?.text || '').slice(0, 40), logged: st.log.some(l => l.text.startsWith('🔬 检查')), after: /◆ 上次检查（2026\.09\.13 20:30）：User和当时在场的人已经得知——周期第/.test(SillyTavern.getContext().extensionPrompts.cycle_status.value) }; }, idI);
+  out.I.ruleInPrompt = /【检查与探测】/.test(sysI) && /◆ 精确数据（平时任何角色都不知道/.test(sysI) && /"exam":\{"time":"YYYY-MM-DD HH:mm"\}/.test(sysI);
+
   // ---- H. 刷新页面：档案跟着聊天文件，重新打开后面板还在 ----
   stage = 'H. 刷新页面：档案跟着聊天文件，重新打开后面板还在';
   await page.waitForTimeout(2500);
@@ -213,7 +225,7 @@ let stage = '启动';
   }
   await page.waitForFunction(() => SillyTavern.getContext().chat.length > 2 && document.querySelector('#chat .mes'), null, { timeout: 30000 });
   await page.waitForTimeout(2500);
-  out.H = await C(() => { const c = SillyTavern.getContext().chat; const last = c.length - 1; return { len: c.length, state: !!c[last].extra?.cycle?.state, card: !!document.querySelector(`#chat .mes[mesid="${last}"] .cyc-card`), chips: document.querySelectorAll('#chat .cyc-chip').length, age: SillyTavern.getContext().extensionSettings.cycle.profiles['p:user-default.png']?.age, prompt: /档案时间：2026\.09\.13 19:00/.test(SillyTavern.getContext().extensionPrompts.cycle_status?.value || '') }; });
+  out.H = await C(() => { const c = SillyTavern.getContext().chat; const last = c.length - 1; return { len: c.length, state: !!c[last].extra?.cycle?.state, card: !!document.querySelector(`#chat .mes[mesid="${last}"] .cyc-card`), chips: document.querySelectorAll('#chat .cyc-chip').length, age: SillyTavern.getContext().extensionSettings.cycle.profiles['p:user-default.png']?.age, prompt: /档案时间：2026\.09\.13 21:00/.test(SillyTavern.getContext().extensionPrompts.cycle_status?.value || '') }; });
   await page.screenshot({ path: path.join(process.env.SHOT_DIR || require('os').tmpdir(), 'flow_H.png') });
 
   console.log(JSON.stringify(out, null, 1));

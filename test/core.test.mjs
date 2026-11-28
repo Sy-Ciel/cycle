@@ -426,3 +426,32 @@ test('面板：卡片、收起的一行、未结算提示、日志', async () =>
   const two = [...panels, { name: '<艾琳>', text: panels[0].text, log: [] }];
   assert.match(renderCard(two, '<艾琳>', {}), /<span class="cyc-tab" data-act="tab" data-name="小雪">✦ 小雪<\/span><span class="cyc-tab on" data-act="tab" data-name="&lt;艾琳&gt;">/);
 });
+
+test('检查与探测：正文记录里写了 exam 就记下当时的精确数据；须知里带检查规则；功能可以关', async () => {
+  const E = makeEnv();
+  const a = E.say(`x${inline({ now: '2026-09-12 23:30', events: [ev('小雪', '阿杰', '2026-09-12 23:00')], subjects: [] })}`);
+  await E.core.settle(a);
+  let p = E.S.prompts[PROMPT_KEY].value;
+  assert.match(p, /◆ 精确数据（平时任何角色都不知道；剧情里做了检查、扫描或魔法探测时才能得知，届时照这里写）：周期第 \d+ 天/);
+  assert.match(p, /【检查与探测】\n剧情里真的做了能看到体内情况的检查时——医生的检查（内诊、B 超、验血等）、高科技扫描仪、魔法探测，或其他等效的手段/);
+  assert.match(p, /"wash":\{"time":"YYYY-MM-DD HH:mm"\},"exam":\{"time":"YYYY-MM-DD HH:mm"\},"breastfeeding":true/);
+  assert.match(p, /- exam：她接受了能看到体内情况的检查/);
+  assert.doesNotMatch(p, /◆ 上次检查/);
+  E.user('医生给她做了扫描');
+  const b = E.say(`扫描仪亮了。${inline({ now: '2026-09-13 10:00', events: [], subjects: [{ name: '小雪', exam: { time: '2026-09-13 09:30' } }] })}`);
+  const r = await E.core.settle(b);
+  assert.ok(r.notes.includes('🔬 检查：得知了此刻的精确数据'));
+  const st = E.S.chat[b].extra[MODULE].state.subjects['小雪'];
+  assert.match(st.exam.text, /体内有活力的精液共 [\d.]+ml（阿杰 /);
+  p = E.S.prompts[PROMPT_KEY].value;
+  assert.match(p, /◆ 上次检查（2026\.09\.13 09:30）：小雪和当时在场的人已经得知——周期第/);
+  // 关掉功能：档案、须知、记录格式里都不再出现
+  E.core.settings().features.exam = false;
+  E.core.clearEngines();
+  p = E.core.promptText();
+  assert.doesNotMatch(p, /精确数据|检查与探测|上次检查|"exam"|- exam：/);
+  // 解析模型的提示词里也有这一项
+  E.core.settings().features.exam = true;
+  const sys = E.core.buildParserPrompt(null, E.core.subjects(), '正文', null)[0].content;
+  assert.match(sys, /"exam": null,\s+\/\/ 本段她接受了能看到体内情况的检查（医生检查、B超、验血，高科技扫描仪，魔法探测，或其他等效手段）/);
+});

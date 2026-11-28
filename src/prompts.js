@@ -96,7 +96,14 @@ ${TIME_NOTES}
 ${WRITE_CLEARLY}`;
 
 /** 正文内联模式：正文 AI 在回复末尾附带一行 JSON 记录，程序据此结算，不再另外请求解析模型 */
-function outputInline({ names, zones }) {
+// 检查与探测：平时角色不知道精确数字，做了检查才知道
+const EXAM_RULE = `【检查与探测】
+剧情里真的做了能看到体内情况的检查时——医生的检查（内诊、B 超、验血等）、高科技扫描仪、魔法探测，或其他等效的手段——做检查的人和被告知结果的人，可以得知她档案里这个周期的全部准确内容：“精确数据”那一行（周期第几天、排卵时间、体内精液、受精率、着床率、受孕率、是否已经受精或着床、胎儿与父亲），以及标着【隐藏】的内容。
+- 这时照着档案里的数字写，不要自己编，也不要改动；检查只是“看到”，不会改变结果。
+- 没做检查就不知道，仍按上面的知情规则写。只是问诊、聊天、凭经验猜，不算检查。
+- 检查之后发生的变化，要再检查才知道；档案里“上次检查”那一行是她们已经知道的内容。`;
+
+function outputInline({ names, zones, exam }) {
   const who = names.join('、');
   return `【剧情记录（每次回复都必须输出）】
 在每次回复正文的最末尾，另起一行，输出一个 HTML 注释，里面是一行 JSON，记下从档案时间到这次回复结束之间发生的事（包括上一条用户消息里写明已经发生的）。它不会显示在正文里，只供程序读取：
@@ -113,21 +120,23 @@ events：【追踪对象】（${who}）作为接受方的性行为，或有精�
 - condom：none 没戴 | intact 戴着且完好 | broken 破了/滑脱 | removed 中途摘掉；after：none | washed 事后马上简单冲洗 | retained 刻意堵住留在里面
 - aware：她本人知不知道有精液进了体内。睡着、昏迷、醉得不省人事、被下药、被骗（偷偷摘套、谎称射在外面、偷偷注入）填 false
 subjects：某个追踪对象发生了下面的事才为她列一项，否则写 []。没发生的键可以省略：
-{"name":"名字","emergency_contraception":{"time":"YYYY-MM-DD HH:mm","type":"LNG 或 UPA"},"contraception_change":"none|pill|patch|ring|injection|iud_cu|iud_lng|implant|sterilization","awareness":{"suspects":false,"confirmed":false,"father_known":false},"pregnancy_end":{"type":"birth|miscarriage|abortion|removal","time":"YYYY-MM-DD HH:mm"},"wash":{"time":"YYYY-MM-DD HH:mm"},"breastfeeding":true${zones ? ',"zones":[{"part":"部位","level":1}]' : ''}}
+{"name":"名字","emergency_contraception":{"time":"YYYY-MM-DD HH:mm","type":"LNG 或 UPA"},"contraception_change":"none|pill|patch|ring|injection|iud_cu|iud_lng|implant|sterilization","awareness":{"suspects":false,"confirmed":false,"father_known":false},"pregnancy_end":{"type":"birth|miscarriage|abortion|removal","time":"YYYY-MM-DD HH:mm"},"wash":{"time":"YYYY-MM-DD HH:mm"},${exam ? '"exam":{"time":"YYYY-MM-DD HH:mm"},' : ''}"breastfeeding":true${zones ? ',"zones":[{"part":"部位","level":1}]' : ''}}
 - emergency_contraception 服用紧急避孕药；contraception_change 开始或停止长期避孕
 - awareness：suspects 开始怀疑自己怀孕；confirmed 通过验孕/就医/被告知确认怀孕；father_known 确认了孩子父亲
 - pregnancy_end：birth 分娩 | miscarriage 流产 | abortion 人流、药流或其他手段终止 | removal 取出卵子、受精卵或胚胎（不论是否受精、是否已着床；没怀孕时取卵也算）
 - wash：把阴道/子宫里的精液彻底清掉（冲洗、灌洗、洗子宫、用器具吸出、抠出）；只擦拭外阴、普通洗澡不算
-- breastfeeding：明确开始哺乳 true，明确停止哺乳/回奶 false${zones ? '\n- zones：她的身体部位被刺激时记录，level 1 短暂/隔衣、2 直接持续刺激、3 反复刺激或与高潮直接相关；同一部位只写一次' : ''}
+${exam ? '- exam：她接受了能看到体内情况的检查（医生检查、B 超、验血，高科技扫描仪，魔法探测，或其他等效手段）；只是问诊、聊天不算\n' : ''}- breastfeeding：明确开始哺乳 true，明确停止哺乳/回奶 false${zones ? '\n- zones：她的身体部位被刺激时记录，level 1 短暂/隔衣、2 直接持续刺激、3 反复刺激或与高潮直接相关；同一部位只写一次' : ''}
 只记实际发生的事，并且和正文写的一致；回忆、梦境、幻想、计划、别人转述的往事不记，也不要“补全”没写出来的性行为。只记录事实，不要计算概率，不要自己判定是否怀孕。JSON 必须写在一行里，里面不要出现连续两个减号。`;
 }
 
 /** 拼出最终注入的文本 */
-function buildRules({ rules, status, mode, names, zones }) {
-  const output = mode === 'inline' ? outputInline({ names, zones }) : OUTPUT_TIME_ONLY;
+function buildRules({ rules, status, mode, names, zones, exam = true }) {
+  const output = mode === 'inline' ? outputInline({ names, zones, exam }) : OUTPUT_TIME_ONLY;
   const tpl = String(rules || '').trim() || DEFAULT_RULES;
   const withStatus = tpl.includes('{{STATUS}}') ? tpl.replaceAll('{{STATUS}}', status) : `${tpl}\n\n${status}`;
-  return withStatus.includes('{{OUTPUT}}') ? withStatus.replaceAll('{{OUTPUT}}', output) : `${withStatus}\n\n${output}`;
+  const full = withStatus.includes('{{OUTPUT}}') ? withStatus.replaceAll('{{OUTPUT}}', output) : `${withStatus}\n\n${output}`;
+  // 检查规则接在最后（自己改写了须知的也一样带上；设置里关掉“检查”功能就不加）
+  return exam ? `${full}\n\n${EXAM_RULE}` : full;
 }
 
-export { extractInline, extractStoryTime, stripRecords, cleanForParser, buildRules, outputInline, DEFAULT_RULES, OUTPUT_TIME_ONLY, INLINE_RE };
+export { extractInline, extractStoryTime, stripRecords, cleanForParser, buildRules, outputInline, DEFAULT_RULES, OUTPUT_TIME_ONLY, EXAM_RULE, INLINE_RE };

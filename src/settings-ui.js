@@ -108,6 +108,7 @@ ${chk('data-k="features.xeno" data-t="bool"', '异种 / 人外规则（胎数、
 ${chk('data-k="features.zones" data-t="bool"', '敏感带记录')}
 ${chk('data-k="features.miscarriage" data-t="bool"', '临床流产（按年龄的真实流产率）')}
 ${chk('data-k="features.auto_birth" data-t="bool"', '临产后剧情跳过 3 天以上时，自动记为已分娩')}
+${chk('data-k="features.exam" data-t="bool"', '检查 / 扫描 / 魔法探测可以得知精确数据（排卵时间、受精率、着床率、受孕率、受精与着床情况）')}
 </div>
 <div class="cyc-row">
 ${num('data-k="twins.multiple_ovulation_rate" data-t="num"', '单周期排 2 个卵的基础概率', '0.005', '0')}
