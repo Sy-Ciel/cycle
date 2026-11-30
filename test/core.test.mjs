@@ -434,7 +434,7 @@ test('检查与探测：正文记录里写了 exam 就记下当时的精确数�
   let p = E.S.prompts[PROMPT_KEY].value;
   assert.match(p, /◆ 精确数据（平时任何角色都不知道；剧情里做了检查、扫描或魔法探测时才能得知，届时照这里写）：周期第 \d+ 天/);
   assert.match(p, /【检查与探测】\n剧情里真的做了能看到体内情况的检查时——医生的检查（内诊、B 超、验血等）、高科技扫描仪、魔法探测，或其他等效的手段/);
-  assert.match(p, /"wash":\{"time":"YYYY-MM-DD HH:mm"\},"exam":\{"time":"YYYY-MM-DD HH:mm"\},"breastfeeding":true/);
+  assert.match(p, /"wash":\{"time":"YYYY-MM-DD HH:mm"\},"effects":\[[^\]]*\],"exam":\{"time":"YYYY-MM-DD HH:mm"\},"breastfeeding":true/);
   assert.match(p, /- exam：她接受了能看到体内情况的检查/);
   assert.doesNotMatch(p, /◆ 上次检查/);
   E.user('医生给她做了扫描');
@@ -454,4 +454,51 @@ test('检查与探测：正文记录里写了 exam 就记下当时的精确数�
   E.core.settings().features.exam = true;
   const sys = E.core.buildParserPrompt(null, E.core.subjects(), '正文', null)[0].content;
   assert.match(sys, /"exam": null,\s+\/\/ 本段她接受了能看到体内情况的检查（医生检查、B超、验血，高科技扫描仪，魔法探测，或其他等效手段）/);
+});
+
+test('药物与道具：正文记录里写了 effects 就生效，面板多一行，档案里写明药效；设置里可以给特定药物写死数值', async () => {
+  const E = makeEnv();
+  E.core.saveProfile(E.core.userKey(), '小雪', { cycle_variation: false, start_cycle_day: 8 });
+  const a = E.say(`她喝下了受孕药。${inline({ now: '2026-09-12 23:30', events: [ev('小雪', '阿杰', '2026-09-12 23:00')], subjects: [{ name: '小雪', effects: [{ name: '受孕药', effect: 'fertility_up', strength: 'strong', time: '2026-09-12 22:00' }] }] })}`);
+  const r = await E.core.settle(a);
+  assert.ok(r.notes.includes('💊 受孕药：受精率 ×3，本周期内有效，下个周期恢复'));
+  const st = E.S.chat[a].extra[MODULE].state.subjects['小雪'];
+  assert.deepEqual(st.effects.map(e => [e.name, e.kind, e.mult]), [['受孕药', 'fertility', 3]]);
+  const p = E.S.prompts[PROMPT_KEY].value;
+  assert.match(p, /◆ 药物与道具（临时效果，到期自动恢复）：受孕药（受精率 ×3，本周期内有效）/);
+  assert.match(p, /5\. 药物与道具：剧情里的药物、道具、法术（包括虚构的，如受孕药、排卵药、多子丹、避孕药水）/);
+  assert.match(p, /"effects":\[\{"name":"药名","effect":"fertility_up","strength":"medium","time":"YYYY-MM-DD HH:mm"\}\]/);
+  assert.match(p, /ovulate 排卵药（用药当天成为排卵日前三天）/);
+  const panels = E.core.panelsAt(a);
+  assert.equal(parsePanel(panels[0].text).rows.length, 4);
+  const card = renderCard(panels, '小雪', {});
+  assert.match(card, /<span class="row-icon">💊<\/span><div><div class="row-k">药物与道具<\/div><div class="row-v">受孕药（受精率 ×3，本周期内有效）；到期后自动恢复<\/div>/);
+  assert.match(card, /<div class="cyc-tile-k">体质系数<\/div><div class="cyc-tile-v">1\.00 × 药效 ×3<\/div>/);
+  // 设置里写死：排卵药 = 排卵日前 2 天；多子丹持续 2 个周期
+  E.core.settings().items = [{ match: '排卵药', kind: 'ovulate', mult: 2 }, { match: '多子丹', kind: 'multiple', mult: 20, cycles: 2 }];
+  E.core.clearEngines();
+  const b = E.say(`她又吃了排卵药和多子丹。${inline({ now: '2026-09-13 09:00', events: [], subjects: [{ name: '小雪', effects: [{ name: '排卵药', effect: 'ovulate', strength: 'medium' }, { name: '祖传多子丹', effect: 'fertility_up', strength: 'weak' }] }] })}`);
+  const r2 = await E.core.settle(b);
+  assert.ok(r2.notes.some(n => /^💊 排卵药：今天成为排卵日前 2 天，排卵定在 09\.15 09:00$/.test(n)), r2.notes.join('|'));
+  assert.ok(r2.notes.includes('💊 祖传多子丹：多排卵概率 ×20，持续 2 个周期'), '名字里包含设置的关键词就按设置的来');
+  const st2 = E.S.chat[b].extra[MODULE].state.subjects['小雪'];
+  assert.equal(st2.cycle.induced, '排卵药');
+  assert.deepEqual(st2.effects.map(e => e.name), ['受孕药', '祖传多子丹']);
+  // 解析模型的提示词里也有这一项
+  const sys = E.core.buildParserPrompt(null, E.core.subjects(), '正文', null)[0].content;
+  assert.match(sys, /"effects": \[\],\s+\/\/ 本段她用了会影响怀孕的药物、道具或法术/);
+});
+
+test('设置：“药物与道具”一行一个，名字 + 效果 + 数值 + 持续几个周期', async () => {
+  const { parseItems, formatItems } = await import('../src/settings-ui.js');
+  const items = parseItems('受孕药, 受精, 3\n避孕药水，受精，0\n多子丹, 多胎, 20, 2\n排卵药, 排卵\n安胎符, 着床, 1.5\n\n乱写的, 不认识, 5\n只有名字');
+  assert.deepEqual(items, [
+    { match: '受孕药', kind: 'fertility', mult: 3 },
+    { match: '避孕药水', kind: 'fertility', mult: 0 },
+    { match: '多子丹', kind: 'multiple', mult: 20, cycles: 2 },
+    { match: '排卵药', kind: 'ovulate', mult: 3 },
+    { match: '安胎符', kind: 'implantation', mult: 1.5 },
+  ]);
+  assert.deepEqual(parseItems(formatItems(items)), items, '写回输入框再读出来不变');
+  assert.equal(formatItems(undefined), '');
 });

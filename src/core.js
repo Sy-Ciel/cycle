@@ -69,6 +69,8 @@ export const DEFAULT_SETTINGS = {
   defaults: { ...DEFAULT_PROFILE }, // 没有专属参数的角色用这份
   profiles: {}, // { 键: { name, ...参数 } }；键 = 'p:人设头像文件名' 或 'n:名字'
   partners: {}, // 射精方个别设定 { 名字: { volume_ml, fertility, age, species } }
+  // 给特定的药物 / 道具写死效果 [{ match 名字或关键词, kind: fertility|implantation|multiple|ovulate, mult 倍率（排卵药是“排卵日前几天”）, cycles 持续几个周期 }]
+  items: [],
   features: { xeno: false, zones: false, miscarriage: false, auto_birth: true, exam: true }, // exam：检查 / 扫描 / 魔法探测可以得知精确数据
   twins: { multiple_ovulation_rate: 0.025, monozygotic_rate: 0.004 },
   capacity_ml: 25,
@@ -202,6 +204,7 @@ export function createCore(env) {
       features: s.features,
       twins: s.twins,
       partners: s.partners,
+      items: s.items,
       species_profiles: s.species_profiles,
       output: { uterus_capacity_ml: s.capacity_ml },
       contents: { overflow_per_hour: s.overflow_per_hour, wash_remove: s.wash_remove },
@@ -250,6 +253,7 @@ export function createCore(env) {
       pregnancy_end: extra.pregnancy_end ?? null,
       wash: extra.wash ?? null,
       exam: extra.exam ?? null,
+      effects: Array.isArray(extra.effects) ? extra.effects : [],
       breastfeeding: extra.breastfeeding ?? null,
       zones: Array.isArray(extra.zones) ? extra.zones : [],
     };

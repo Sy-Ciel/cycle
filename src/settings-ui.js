@@ -114,6 +114,8 @@ ${chk('data-k="features.exam" data-t="bool"', '检查 / 扫描 / 魔法探测可
 ${num('data-k="twins.multiple_ovulation_rate" data-t="num"', '单周期排 2 个卵的基础概率', '0.005', '0')}
 ${num('data-k="twins.monozygotic_rate" data-t="num"', '同卵分裂率', '0.001', '0')}
 </div>
+<div class="cyc-row">${f('药物与道具（可选，每行一个：名字, 效果, 数值, 持续几个周期。效果写 受精 / 着床 / 多胎 / 排卵；数值是倍率，排卵药的数值是“用药当天是排卵日前几天”）', '<textarea class="text_pole" data-role="items" placeholder="受孕药, 受精, 3&#10;避孕药水, 受精, 0&#10;多子丹, 多胎, 20&#10;排卵药, 排卵, 3"></textarea>')}</div>
+<div class="cyc-hint">没写在这里的药物和道具也会生效：正文记录里写明是哪种效果、强弱如何，程序按“轻微 / 明显 / 很强 / 必定”换算（受精率 ×1.3 / ×1.8 / ×3 / 拉到最高；排卵药默认把当天设成排卵日前 3 天）。效果默认只在本周期内有效，下个周期恢复。</div>
 <div class="cyc-row">${f('射精方个别设定（每行一个：名字, 单次射精量ml, 生育力倍率, 年龄, 种族；后面几项可以省略）', '<textarea class="text_pole" data-role="partners" placeholder="阿杰, 4, 1, 28, 人类"></textarea>')}</div>
 
 <h4>面板与注入</h4>
@@ -172,6 +174,34 @@ function writeInput(el, v) {
   else el.value = v === undefined || v === null ? '' : String(v);
 }
 
+/** “药物与道具”文本 ↔ 列表。效果可以写中文或英文 */
+const ITEM_KINDS = [
+  ['fertility', /受精|受孕|体质|fertil/i, '受精'],
+  ['implantation', /着床|implant/i, '着床'],
+  ['multiple', /多胎|多子|多卵|multi/i, '多胎'],
+  ['ovulate', /排卵|ovul/i, '排卵'],
+];
+export function parseItems(text) {
+  const out = [];
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const [match, kindText, value, cycles] = line.split(/[,，]/).map(x => x.trim());
+    if (!match || !kindText) continue;
+    const kind = ITEM_KINDS.find(([, re]) => re.test(kindText))?.[0];
+    if (!kind) continue;
+    const num = value === undefined || value === '' ? NaN : Number(value);
+    const item = { match, kind, mult: Number.isFinite(num) && num >= 0 ? num : kind === 'ovulate' ? 3 : 1 };
+    const c = Number(cycles);
+    if (Number.isFinite(c) && c > 1) item.cycles = Math.round(c);
+    out.push(item);
+  }
+  return out;
+}
+export function formatItems(list) {
+  return (Array.isArray(list) ? list : [])
+    .map(it => [it.match, ITEM_KINDS.find(([k]) => k === it.kind)?.[2] || it.kind, it.mult, ...(it.cycles > 1 ? [it.cycles] : [])].join(', '))
+    .join('\n');
+}
+
 /** “射精方个别设定”文本 ↔ 对象 */
 export function parsePartners(text) {
   const out = {};
@@ -216,6 +246,7 @@ export function createSettingsUi(core, env) {
     const s = core.settings();
     for (const el of $$('[data-k]')) writeInput(el, getPath(s, el.dataset.k));
     $('[data-role="partners"]').value = formatPartners(s.partners);
+    $('[data-role="items"]').value = formatItems(s.items);
     // 当前 user
     $('[data-role="who"]').textContent = core.userName();
     $('[data-role="who-state"]').textContent = core.hasProfile(core.userKey()) ? '（已有专属参数）' : '（还没有专属参数，现在用的是默认参数；改下面任意一项就会为他/她单独保存）';
@@ -267,6 +298,10 @@ export function createSettingsUi(core, env) {
       refresh();
     } else if (el.dataset.role === 'track-user') {
       core.setUserTracked(el.checked);
+      afterChange();
+    } else if (el.dataset.role === 'items') {
+      core.settings().items = parseItems(el.value);
+      core.saveSettings();
       afterChange();
     } else if (el.dataset.role === 'partners') {
       core.settings().partners = parsePartners(el.value);

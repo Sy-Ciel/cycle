@@ -81,6 +81,21 @@ const LACT_NO_BF = [[0, 30], [2, 150], [4, 200], [7, 80], [14, 0]];
 const ZONE_LEVELS = [0, 5, 16, 36, 71, 121];
 const AWARE_ORDER = ['未察觉', '怀疑但未确认', '已确认怀孕', '已确认怀孕且知晓父亲'];
 
+// 药物与道具（包括剧情里虚构的）的临时效果。记录里写“哪种效果 + 强弱”，这里换算成倍率；
+// 设置里给某个药物/道具写死了数值时以设置为准。默认只在本周期内有效，下个周期恢复。
+//   fertility 受精率（相当于临时改体质系数）｜implantation 着床率｜multiple 多排卵概率（多胎）｜ovulate 排卵药
+const EFFECT_KIND_LABEL = { fertility: '受精率', implantation: '着床率', multiple: '多排卵概率' };
+const EFFECT_TABLE = {
+  fertility_up: ['fertility', { weak: 1.3, medium: 1.8, strong: 3, absolute: 100 }],
+  fertility_down: ['fertility', { weak: 0.7, medium: 0.4, strong: 0.1, absolute: 0 }],
+  implant_up: ['implantation', { weak: 1.2, medium: 1.5, strong: 2, absolute: 100 }],
+  implant_down: ['implantation', { weak: 0.8, medium: 0.5, strong: 0.2, absolute: 0 }],
+  multiple_up: ['multiple', { weak: 3, medium: 10, strong: 30, absolute: 1000 }],
+  ovulate: ['ovulate', null],
+};
+// 排卵药：用药当天成为“排卵日前 N 天”
+const OVULATE_DAYS_BEFORE = 3;
+
 const DEV_TABLE = [
   [0, '受精卵刚完成着床，滋养层开始分泌 hCG，胚胎仅约 0.1–0.2mm'],
   [4, '孕囊形成，胚盘分化出三胚层，胚胎约 1–2mm'],
@@ -277,8 +292,24 @@ function createBioEngine(cfg, rngIn) {
     const rate = U.contraception_use === 'perfect' ? CONTRA[m].perfect : CONTRA[m].annual;
     return perCycleRisk(rate) / perCycleRisk(CONTRA.none.annual);
   };
-  const expectedImplant = age => clamp(interp(IMPLANT_BY_AGE, age) * (U.implantation_factor ?? 1), 0, 0.98) * EXPECTED_IMPLANT_SURVIVAL;
-  const implantProb = (age, day) => clamp(interp(IMPLANT_BY_AGE, age) * (U.implantation_factor ?? 1) * (1 - (EARLY_LOSS_BY_DAY[day] ?? 0.5)), 0, 0.98);
+  const expectedImplant = (age, m = 1) => clamp(interp(IMPLANT_BY_AGE, age) * (U.implantation_factor ?? 1) * m, 0, 0.98) * EXPECTED_IMPLANT_SURVIVAL;
+  const implantProb = (age, day, m = 1) => clamp(interp(IMPLANT_BY_AGE, age) * (U.implantation_factor ?? 1) * m * (1 - (EARLY_LOSS_BY_DAY[day] ?? 0.5)), 0, 0.98);
+
+  // ---------------- 药物与道具的临时效果 ----------------
+  const ITEMS = Array.isArray(cfg.items) ? cfg.items.filter(x => x && x.match && x.kind) : [];
+  const effectsOf = st => (Array.isArray(st.effects) ? st.effects : []);
+  /** 当前周期里正在起作用的效果 */
+  const activeEffects = st => (st.cycle ? effectsOf(st).filter(e => e.n <= st.cycle.n && st.cycle.n <= e.end) : []);
+  /** 某一类效果的总倍率（没有则为 1） */
+  const effMult = (st, kind) => activeEffects(st).filter(e => e.kind === kind).reduce((m, e) => m * e.mult, 1);
+  const multText = m => (m >= 100 ? '拉到最高' : m === 0 ? '降为 0' : `×${round(m, 2)}`);
+  const effectLabel = e => `${EFFECT_KIND_LABEL[e.kind] || e.kind} ${multText(e.mult)}`;
+  function effectsText(st) {
+    const c = st.cycle;
+    return activeEffects(st)
+      .map(e => `${e.name}（${effectLabel(e)}，${e.end > c.n ? `还会持续 ${e.end - c.n} 个周期` : '本周期内有效'}）`)
+      .join('、');
+  }
 
   // ---------------- 日志 ----------------
   function log(st, t, text, notes) {
@@ -370,9 +401,9 @@ function createBioEngine(cfg, rngIn) {
     const peak = interp(FERT_PEAK_BY_AGE, age);
     const contra = contraFactor(st.contra);
     const L = S > 0 ? (1 - Math.exp(-S / LOAD_K)) / LOAD_NORM : 0;
-    const constitution = U.constitution ?? 1;
+    const constitution = (U.constitution ?? 1) * effMult(st, 'fertility'); // 药效临时改变体质系数
     const pFert = clamp(peak * constitution * contra * L, 0, 0.97);
-    const pImpl = expectedImplant(age);
+    const pImpl = expectedImplant(age, effMult(st, 'implantation'));
     const list = Object.entries(per)
       .sort((a, b) => b[1] - a[1])
       .map(([p, e]) => ({ p, e: round(e, 3), share: e / S, pFert: (pFert * e) / S, pConc: ((pFert * e) / S) * pImpl }));
@@ -402,7 +433,7 @@ function createBioEngine(cfg, rngIn) {
       return;
     }
     const age = calc.age;
-    const p2 = clamp((cfg.twins?.multiple_ovulation_rate ?? 0.025) * interp(MULTI_OV_AGE_MULT, age), 0, 0.9);
+    const p2 = clamp((cfg.twins?.multiple_ovulation_rate ?? 0.025) * interp(MULTI_OV_AGE_MULT, age) * effMult(st, 'multiple'), 0, 0.9);
     const p3 = p2 * 0.02;
     const r0 = rng();
     f.oocytes = r0 < p3 ? 3 : r0 < p3 + p2 ? 2 : 1;
@@ -470,7 +501,7 @@ function createBioEngine(cfg, rngIn) {
     const f = st.fert;
     f.implantResolved = true;
     const age = ageAt(st, f.implantT);
-    const p = implantProb(age, f.implantDay);
+    const p = implantProb(age, f.implantDay, effMult(st, 'implantation'));
     f.implP = p;
     const rolls = [];
     if (f.litter) {
@@ -766,6 +797,91 @@ function createBioEngine(cfg, rngIn) {
     }
   }
 
+  // ---------------- 用药 / 用道具 ----------------
+  function normalizeEffect(e) {
+    const name = oneLine(e?.name || '').slice(0, 30) || '不明药物';
+    const type = pickEnum(e?.effect ?? e?.type, Object.keys(EFFECT_TABLE), '', {
+      ovulate: /排卵|催卵|促排|ovul/,
+      multiple_up: /多胎|多子|双胎|multi|twin/,
+      implant_down: /着床.*(难|降|低|阻)|阻.*着床/,
+      implant_up: /着床|安胎|implant/,
+      fertility_down: /避孕|不孕|绝育|难.*受[精孕]|降低|抑制/,
+      fertility_up: /受孕|助孕|催孕|易孕|受精|fertil/,
+    });
+    const strength = pickEnum(e?.strength, ['weak', 'medium', 'strong', 'absolute'], 'medium', { absolute: /必定|一定|绝对|百分百|100/, strong: /强|烈|很|大/, weak: /弱|轻|微|小/ });
+    return { name, type, strength, t: parseTime(e?.time) };
+  }
+  /** 设置里给这个药物/道具写死的效果（按名字包含关系匹配） */
+  function findItem(name) {
+    const n = String(name).toLowerCase();
+    return ITEMS.find(it => {
+      const m = String(it.match).toLowerCase();
+      return m && (n.includes(m) || m.includes(n));
+    });
+  }
+  function applyEffect(st, ev, notes) {
+    const item = findItem(ev.name);
+    let kind;
+    let mult;
+    let cycles = 1;
+    let days = OVULATE_DAYS_BEFORE;
+    if (item) {
+      kind = item.kind;
+      mult = Number(item.mult);
+      cycles = clamp(Math.round(Number(item.cycles) || 1), 1, 99);
+      if (kind === 'ovulate' && Number.isFinite(mult) && mult >= 0) days = Math.min(mult, 30);
+    } else if (EFFECT_TABLE[ev.type]) {
+      kind = EFFECT_TABLE[ev.type][0];
+      mult = EFFECT_TABLE[ev.type][1]?.[ev.strength];
+    } else {
+      log(st, ev.t, `（${ev.name}：没有写明是哪种效果，未生效）`);
+      return;
+    }
+    if (kind === 'ovulate') return induceOvulation(st, ev.t, ev.name, days, notes);
+    if (!EFFECT_KIND_LABEL[kind] || !Number.isFinite(mult) || mult < 0) {
+      log(st, ev.t, `（${ev.name}：效果设置不对，未生效）`);
+      return;
+    }
+    if (st.preg) {
+      log(st, ev.t, `（${ev.name}：已经怀孕，对这次妊娠没有影响）`);
+      return;
+    }
+    // 作用在当前周期；还没恢复周期（产后等）时作用在下一个周期
+    const n = st.cycle ? st.cycle.n : (st.cycleNo || 0) + 1;
+    const eff = { name: ev.name, kind, mult: round(mult, 3), t: ev.t, n, end: n + cycles - 1 };
+    // 同一种药重复记录时只算一次（刷新），不叠加
+    st.effects = effectsOf(st).filter(x => !(x.name === eff.name && x.kind === kind));
+    st.effects.push(eff);
+    const late = kind !== 'implantation' && st.cycle && st.cycle.resolved ? '（本周期已经排过卵，这次的受精判定不受影响）' : '';
+    log(st, ev.t, `💊 ${ev.name}：${effectLabel(eff)}，${cycles > 1 ? `持续 ${cycles} 个周期` : '本周期内有效，下个周期恢复'}${late}`, notes);
+  }
+  /** 排卵药：用药当天成为排卵日前 days 天（排卵定在 days 天后）；本周期已经排过卵的会再排一次 */
+  function induceOvulation(st, t, name, days, notes) {
+    if (st.preg) {
+      log(st, t, `（${name}：已经怀孕，排卵药无效）`);
+      return;
+    }
+    const f = st.fert;
+    if (st.cycle && f && f.result === 'fertilized' && !f.implantResolved) {
+      log(st, t, `（${name}：已有受精卵等待着床，排卵药无效）`);
+      return;
+    }
+    if (!st.cycle) {
+      // 产后、流产后还没恢复周期：从今天起恢复
+      if (st.post) st.post.resumed = true;
+      st.cycle = makeCycle(st, dayStart(t));
+    }
+    const c = st.cycle;
+    const again = c.resolved;
+    c.ov = t + days * 24;
+    c.resolved = false;
+    c.ecDelay = 0;
+    c.induced = name;
+    c.len = cycleDay(c, c.ov) + c.luteal; // 黄体期长度不变，周期长度跟着排卵日走
+    st.fert = null;
+    log(st, t, `💊 ${name}：${days > 0 ? `今天成为排卵日前 ${round(days, 1)} 天，` : ''}排卵定在 ${fmtShort(c.ov)}${again ? '（本周期再排一次卵）' : ''}`, notes);
+  }
+
   const END_LABEL = { birth: '分娩', miscarriage: '流产', abortion: '人工流产', removal: '取出卵子/胚胎' };
   // 剧情里终止：清掉这次怀孕（或这个周期的卵子、受精卵），从此刻开始新的周期
   function stopToNewCycle(st, t, what, notes) {
@@ -905,6 +1021,11 @@ function createBioEngine(cfg, rngIn) {
     }
     const wash = parsed.wash;
     if (wash) evs.push({ kind: 'wash', t: clamp((typeof wash === 'object' ? parseTime(wash.time) : null) ?? now, st.now, now) });
+    for (const raw of Array.isArray(parsed.effects) ? parsed.effects : []) {
+      if (!raw || typeof raw !== 'object') continue;
+      const ev = normalizeEffect(raw);
+      evs.push({ kind: 'effect', t: clamp(ev.t ?? now, st.now, now), ev });
+    }
     const exam = parsed.exam;
     if (exam && F.exam !== false) evs.push({ kind: 'exam', t: clamp((typeof exam === 'object' ? parseTime(exam.time) : null) ?? now, st.now, now) });
     evs.sort((a, b) => a.t - b.t);
@@ -921,6 +1042,7 @@ function createBioEngine(cfg, rngIn) {
       } else if (item.kind === 'end') applyPregEnd(st, { ...item.ev, t: item.t }, notes);
       else if (item.kind === 'wash') applyWash(st, item.t, notes);
       else if (item.kind === 'exam') applyExam(st, item.t, notes);
+      else if (item.kind === 'effect') applyEffect(st, { ...item.ev, t: item.t }, notes);
     }
     advanceTo(st, now, notes);
 
@@ -939,6 +1061,12 @@ function createBioEngine(cfg, rngIn) {
       }
     }
     // 清理过期数据
+    if (st.effects) {
+      // 药效到期：所在的周期结束（进入下一个周期，或怀孕）就恢复
+      const curN = st.cycle ? st.cycle.n : (st.cycleNo || 0) + 1;
+      st.effects = st.effects.filter(e => e.end >= curN);
+      if (!st.effects.length) delete st.effects;
+    }
     st.deposits = st.deposits.filter(d => d.t > st.now - 8 * 24);
     st.acts = st.acts.filter(a => a.t > st.now - 14 * 24).slice(-20);
     if (parsed.note) st.lastNote = oneLine(parsed.note).slice(0, 80);
@@ -1164,8 +1292,8 @@ function createBioEngine(cfg, rngIn) {
   function cycleOdds(st) {
     const c = st.cycle;
     const age = ageAt(st, c.ov);
-    const peak = interp(FERT_PEAK_BY_AGE, age) * (U.constitution ?? 1) * contraFactor(st.contra);
-    const pImpl = expectedImplant(age);
+    const peak = interp(FERT_PEAK_BY_AGE, age) * (U.constitution ?? 1) * effMult(st, 'fertility') * contraFactor(st.contra);
+    const pImpl = expectedImplant(age, effMult(st, 'implantation'));
     const days = Math.max(c.len, cycleDay(c, st.now));
     const out = [];
     for (let d = 1; d <= days; d++) {
@@ -1293,7 +1421,7 @@ function createBioEngine(cfg, rngIn) {
       let calc;
       let father = '无';
       let fetal = '无';
-      const ovTxt = `排卵${c.resolved ? '' : '预计'} ${fmtShort(c.ov)}（Day${ph.ovDay}）${c.ecDelay ? `〔紧急避孕推迟 ${c.ecDelay} 天〕` : ''}`;
+      const ovTxt = `排卵${c.resolved ? '' : '预计'} ${fmtShort(c.ov)}（Day${ph.ovDay}）${c.ecDelay ? `〔紧急避孕推迟 ${c.ecDelay} 天〕` : ''}${c.induced ? `〔${c.induced}促排卵〕` : ''}`;
       if (!c.resolved) {
         const cf = computeFertility(st, c.ov);
         d1 = ['受精概率', pct(cf.pFert)];
@@ -1308,13 +1436,13 @@ function createBioEngine(cfg, rngIn) {
         d2 = ['本周期受孕率', '0%'];
         calc = `${ovTxt} ｜ ${calcText(f.calc)} ｜ ${fertRollText(f)} ｜ 下次月经预计 ${fmtDate(cycleEnd(c))}`;
       } else if (f.result === 'fertilized') {
-        const p = implantProb(ageAt(st, f.implantT), f.implantDay);
+        const p = implantProb(ageAt(st, f.implantT), f.implantDay, effMult(st, 'implantation'));
         d1 = ['受精判定', '已受精'];
         d2 = ['着床概率', pct(p)];
         const fs = [...new Set(f.embryos.map(e => e.father))];
         father = `${fs.join('、')}（待着床）`;
         fetal = `受精卵 ${f.embryos.length} 枚 · 输卵管内分裂中，预计 ${fmtShort(f.implantT)} 前后着床；${f.embryos.map((e, i) => `子${i + 1}：${e.race} ${e.sex}（父：${e.father}）`).join('，')}`;
-        calc = `${ovTxt} ｜ ${calcText(f.calc)} ｜ ${fertRollText(f)} ｜ 着床率 = 年龄基准 ${pct(interp(IMPLANT_BY_AGE, ageAt(st, f.implantT)) * (U.implantation_factor ?? 1), 1)} × 第${f.implantDay}天着床后维持率 ${pct(1 - EARLY_LOSS_BY_DAY[f.implantDay], 0)} = ${pct(p)}（Wilcox 1999）`;
+        calc = `${ovTxt} ｜ ${calcText(f.calc)} ｜ ${fertRollText(f)} ｜ 着床率 = 年龄基准 ${pct(interp(IMPLANT_BY_AGE, ageAt(st, f.implantT)) * (U.implantation_factor ?? 1), 1)}${effMult(st, 'implantation') !== 1 ? ` × 药效 ${multText(effMult(st, 'implantation'))}` : ''} × 第${f.implantDay}天着床后维持率 ${pct(1 - EARLY_LOSS_BY_DAY[f.implantDay], 0)} = ${pct(p)}（Wilcox 1999）`;
       } else {
         d1 = ['着床判定', '未着床'];
         d2 = ['本周期受孕率', '0%'];
@@ -1327,7 +1455,8 @@ function createBioEngine(cfg, rngIn) {
       push('计算说明', calc);
       triple('数据项一', d1[0], d1[1]);
       triple('数据项二', d2[0], d2[1]);
-      triple('数据项三', '体质系数', (U.constitution ?? 1).toFixed(2));
+      const fxFert = effMult(st, 'fertility');
+      triple('数据项三', '体质系数', fxFert !== 1 ? `${(U.constitution ?? 1).toFixed(2)} × 药效 ${multText(fxFert)}` : (U.constitution ?? 1).toFixed(2));
       triple('数据项四', '致孕方', father);
       triple('数据项五', '意识状态', '无');
       triple('数据项六', '胎儿状态', fetal);
@@ -1337,6 +1466,7 @@ function createBioEngine(cfg, rngIn) {
       triple('状态条一', '🌸', '生理状态', PHASE_PHYS[ph.key](ph.day));
       triple('状态条二', '📅', '周期日', cycleDayText(st));
       triple('状态条三', '💧', '近期性行为', actsText(st));
+      if (activeEffects(st).length) triple('状态条四', '💊', '药物与道具', `${effectsText(st)}；到期后自动恢复`);
     }
     const sd = spermDetail(st);
     if (sd) push('精液明细', sd); // 魔法手帐 UI 据此把“近期性行为”画成每人一个小框；旧版 UI 不认识这一行，会忽略
@@ -1419,6 +1549,7 @@ function createBioEngine(cfg, rngIn) {
       } else {
         L.push(`◆ 本周期已无受孕可能；下次月经预计 ${fmtDate(cycleEnd(c))}`);
       }
+      if (activeEffects(st).length) L.push(`◆ 药物与道具（临时效果，到期自动恢复）：${effectsText(st)}`);
       L.push('◆ 妊娠：未怀孕');
     }
     L.push(`◆ 长期避孕：${contraInfo(st.contra).name}`);
@@ -1456,7 +1587,8 @@ function createBioEngine(cfg, rngIn) {
       const ph = cyclePhase(st);
       const f = st.fert;
       P.push(`周期第 ${ph.day} 天 / 共 ${c.len} 天（${ph.label}）`);
-      P.push(`排卵${st.now >= c.ov ? '已于' : '预计在'} ${fmtShort(c.ov)}（周期第 ${ph.ovDay} 天）`);
+      P.push(`排卵${st.now >= c.ov ? '已于' : '预计在'} ${fmtShort(c.ov)}（周期第 ${ph.ovDay} 天${c.induced ? `，${c.induced}促排卵` : ''}）`);
+      if (activeEffects(st).length) P.push(`药物与道具：${effectsText(st)}`);
       P.push(spermTxt);
       if (!c.resolved) {
         const cf = computeFertility(st, c.ov);
@@ -1468,7 +1600,7 @@ function createBioEngine(cfg, rngIn) {
       } else if (!f || f.result === 'none') P.push(`本周期排卵时体内没有有效精液，没有受精；下次月经预计 ${fmtDate(cycleEnd(c))}`);
       else if (f.result === 'failed') P.push(`本周期没有受精（当时受精率 ${pct(f.calc.pFert, 1)}）；下次月经预计 ${fmtDate(cycleEnd(c))}`);
       else if (f.result === 'fertilized') {
-        const p = implantProb(ageAt(st, f.implantT), f.implantDay);
+        const p = implantProb(ageAt(st, f.implantT), f.implantDay, effMult(st, 'implantation'));
         P.push(`已受精：受精卵 ${f.embryos.length} 枚（${f.embryos.map((e, i) => `子${i + 1} ${e.race} ${e.sex}，父亲 ${e.father}`).join('；')}），还没有着床`);
         P.push(`预计 ${fmtShort(f.implantT)} 前后着床，着床率 ${pct(p, 1)}`);
       } else P.push(`受精卵没能着床（当时着床率 ${pct(f.implP, 1)}），本周期没有怀孕；下次月经预计 ${fmtDate(cycleEnd(c))}`);
@@ -1632,6 +1764,7 @@ function createBioEngine(cfg, rngIn) {
     parseTime,
     anchorText,
     examText,
+    activeEffects,
     fmtIso,
     fmtFull,
     milkAt,

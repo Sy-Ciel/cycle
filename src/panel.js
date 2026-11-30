@@ -17,7 +17,10 @@ function parsePanel(text) {
   const cells = v => String(v ?? '').split(' | ').map(x => x.trim());
   const [phase, sub] = cells(map['进度描述']);
   const items = NUMS.map(n => cells(map[`数据项${n}`])).map(([k, v]) => ({ k: k || '', v: v ?? '' }));
-  const rows = ['一', '二', '三'].map(n => cells(map[`状态条${n}`])).map(([icon, k, ...rest]) => ({ icon: icon || '✦', k: k || '', v: rest.join(' | ') }));
+  const rows = ['一', '二', '三', '四']
+    .map(n => cells(map[`状态条${n}`]))
+    .map(([icon, k, ...rest]) => ({ icon: icon || '✦', k: k || '', v: rest.join(' | ') }))
+    .filter(r => r.k || r.v); // 第四行（药物与道具）只在有药效时才有
   return {
     title: map['状态标题'] || '生理周期监测',
     phase: phase || '',

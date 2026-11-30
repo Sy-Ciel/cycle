@@ -652,3 +652,135 @@ test('检查：受精后着床前能看到受精卵和着床率；怀孕后不�
   const none = B.E.step(B.st, { now: iso(B.ov + 48), events: [] }).state;
   assert.match(B.E.examText(none), /本周期排卵时体内没有有效精液，没有受精；下次月经预计 2026\.01\.29$/);
 });
+
+test('药物与道具：临时改变受精率（体质系数）、着床率、多排卵概率，只在本周期内有效，下个周期恢复', () => {
+  const { E, st, ov } = fresh(3);
+  const t = ov - 30;
+  const base = E.step(st, { now: iso(t + 1), events: [sex(t, '阿杰')] }).state;
+  const p0 = E.computeFertility(base, base.cycle.ov);
+  const drug = (effect, strength, name = '受孕药') => E.step(st, { now: iso(t + 1), events: [sex(t, '阿杰')], effects: [{ name, effect, strength, time: iso(t + 0.5) }] });
+  // 受精率
+  const up = drug('fertility_up', 'medium');
+  assert.ok(up.notes.includes('💊 受孕药：受精率 ×1.8，本周期内有效，下个周期恢复'));
+  const p1 = E.computeFertility(up.state, up.state.cycle.ov);
+  assert.ok(Math.abs(p1.pFert / p0.pFert - 1.8) < 1e-6, `受精率 ×1.8：${p0.pFert} → ${p1.pFert}`);
+  assert.equal(p1.pImpl, p0.pImpl);
+  assert.equal(E.computeFertility(drug('fertility_up', 'absolute').state, ov).pFert, 0.97, '必定生效：受精率到上限');
+  assert.equal(E.computeFertility(drug('fertility_down', 'absolute', '避孕药水').state, ov).pFert, 0, '降为 0');
+  assert.ok(Math.abs(E.computeFertility(drug('fertility_down', 'medium').state, ov).pFert / p0.pFert - 0.4) < 1e-6);
+  // 着床率
+  const im = E.computeFertility(drug('implant_up', 'medium', '安胎药').state, ov);
+  assert.equal(im.pImpl, E._internals.expectedImplant(p0.age, 1.5), '着床率 ×1.5（单枚上限 98%）');
+  assert.ok(im.pImpl > p0.pImpl && im.pImpl / p0.pImpl <= 1.5 + 1e-9);
+  const imDown = E.computeFertility(drug('implant_down', 'medium', '落胎草').state, ov);
+  assert.ok(Math.abs(imDown.pImpl / p0.pImpl - 0.5) < 1e-6, '着床率 ×0.5');
+  assert.equal(im.pFert, p0.pFert);
+  // 面板和档案
+  const panel = E.renderPanel(up.state, '小雪');
+  assert.match(panel, /数据项三：体质系数 \| 1\.00 × 药效 ×1\.8/);
+  assert.match(panel, /状态条四：💊 \| 药物与道具 \| 受孕药（受精率 ×1\.8，本周期内有效）；到期后自动恢复/);
+  assert.match(E.renderAiStatus(up.state, '小雪'), /◆ 药物与道具（临时效果，到期自动恢复）：受孕药（受精率 ×1\.8，本周期内有效）/);
+  assert.match(E.examText(up.state), /药物与道具：受孕药（受精率 ×1\.8，本周期内有效）/);
+  assert.doesNotMatch(E.renderPanel(base, '小雪'), /状态条四|药效/);
+  // 同一种药反复记录只算一次，不叠加；不同的药相乘
+  const twice = E.step(up.state, { now: iso(t + 2), events: [], effects: [{ name: '受孕药', effect: 'fertility_up', strength: 'medium' }] }).state;
+  assert.equal(twice.effects.length, 1);
+  const two = E.step(up.state, { now: iso(t + 2), events: [], effects: [{ name: '助孕香', effect: 'fertility_up', strength: 'weak' }] }).state;
+  const p2 = E.computeFertility(E.step(base, { now: iso(t + 2), events: [] }).state, ov).pFert; // 同一时刻、没用药
+  assert.ok(Math.abs(E.computeFertility(two, ov).pFert - Math.min(0.97, p2 * 1.8 * 1.3)) < 1e-9, '两种药相乘（受精率上限 97%）');
+  assert.ok(Math.abs(E.computeFertility(twice, ov).pFert - Math.min(0.97, p2 * 1.8)) < 1e-9, '同一种药不叠加');
+  // 下个周期恢复（用没有性行为的周期，免得怀孕）
+  const solo = E.step(st, { now: iso(t + 1), events: [], effects: [{ name: '受孕药', effect: 'fertility_up', strength: 'strong' }] }).state;
+  assert.equal(E.activeEffects(solo).length, 1);
+  const next = E.step(solo, { now: iso(ov + 24 * 30), events: [] }).state;
+  assert.equal(next.effects, undefined, '到期后清掉');
+  assert.equal(E.activeEffects(next).length, 0);
+  assert.doesNotMatch(E.renderAiStatus(next, '小雪'), /药物与道具/);
+  // 没写清是哪种效果：不生效，只记日志
+  const vague = E.step(st, { now: iso(t + 1), events: [], effects: [{ name: '怪药', effect: '不知道', strength: 'strong' }] });
+  assert.equal(vague.state.effects, undefined);
+  assert.equal(vague.notes.length, 0);
+  // 效果写成中文也认
+  assert.ok(E.step(st, { now: iso(t + 1), events: [], effects: [{ name: '多子丹', effect: '多胎', strength: '很强' }] }).notes.includes('💊 多子丹：多排卵概率 ×30，本周期内有效，下个周期恢复'));
+});
+
+test('药物与道具：多胎药让这个周期多排卵；怀孕后用药不影响这次妊娠；设置里写死的数值优先', () => {
+  // 随机数固定 0.5：平时只排 1 个卵（多排卵概率约 2.5%），多胎药拉到最高后必定多排
+  const mk = items => createBioEngine({ ...makeCfg(), items }, () => 0.5);
+  const run = (A, effects) => {
+    let s = A.step(null, { now: '2026-01-01 00:00', events: [] }).state;
+    const ov = s.cycle.ov;
+    s = A.step(s, { now: iso(ov - 20), events: [sex(ov - 24, '阿杰', { volume_ml: 30 })], effects }).state;
+    return A.step(s, { now: iso(ov + 30), events: [] }).state;
+  };
+  const A = mk([]);
+  assert.equal(run(A, []).fert?.oocytes ?? 1, 1);
+  const multi = run(A, [{ name: '多子丹', effect: 'multiple_up', strength: 'absolute' }]);
+  assert.ok((multi.fert?.oocytes ?? multi.preg?.trace?.oocytes) >= 2, '多排卵');
+  // 设置里写死：受孕药 ×5、持续 3 个周期
+  const B = mk([{ match: '受孕药', kind: 'fertility', mult: 5, cycles: 3 }]);
+  let s = B.step(null, { now: '2026-01-01 00:00', events: [] }).state;
+  const r = B.step(s, { now: '2026-01-02 00:00', events: [], effects: [{ name: '强效受孕药', effect: 'fertility_down', strength: 'weak' }] });
+  assert.ok(r.notes.includes('💊 强效受孕药：受精率 ×5，持续 3 个周期'), '按设置的来，不看记录里写的效果');
+  const later = B.step(r.state, { now: iso(r.state.cycle.start + 24 * 28 * 2 + 48), events: [] }).state;
+  assert.equal(B.activeEffects(later).length, 1, '第三个周期还有效');
+  assert.match(B.renderAiStatus(later, '小雪'), /受孕药（受精率 ×5，本周期内有效）/);
+  assert.equal(B.activeEffects(B.step(later, { now: iso(later.cycle.start + 24 * 29), events: [] }).state).length, 0, '第四个周期恢复');
+  // 怀孕后用药：不影响这次妊娠
+  const C = createBioEngine(makeCfg(), () => 0.01);
+  let p = C.step(null, { now: '2026-01-01 00:00', events: [] }).state;
+  p = C.step(p, { now: iso(p.cycle.ov + 24 * 30), events: [sex(p.cycle.ov - 8, '阿杰')] }).state;
+  assert.ok(p.preg);
+  const q = C.step(p, { now: iso(p.now + 2), events: [], effects: [{ name: '受孕药', effect: 'fertility_up', strength: 'strong' }, { name: '排卵药', effect: 'ovulate', strength: 'medium' }] });
+  assert.equal(q.state.effects, undefined);
+  assert.equal(q.notes.length, 0);
+  assert.ok(q.state.preg);
+});
+
+test('排卵药：用药当天成为排卵日前三天；已经排过卵的会再排一次；产后还没恢复周期时直接恢复', () => {
+  const { E, st, ov } = fresh(3);
+  // 周期第 3 天用药：排卵定在三天后
+  const t = st.now + 24 * 2 + 10;
+  const r = E.step(st, { now: iso(t + 1), events: [], effects: [{ name: '排卵药', effect: 'ovulate', strength: 'medium', time: iso(t) }] });
+  assert.ok(r.notes.includes(`💊 排卵药：今天成为排卵日前 3 天，排卵定在 ${E.fmtFull(t + 72).slice(5)}`), r.notes.join('|'));
+  const c = r.state.cycle;
+  assert.equal(c.ov, t + 72);
+  assert.equal(c.induced, '排卵药');
+  assert.equal(c.len, 6 + c.luteal, '周期长度跟着排卵日走：第 6 天排卵 + 黄体期');
+  assert.match(E.renderPanel(r.state, '小雪'), /进度描述：易孕期·排卵前3天 \| 周期 Day3 \/ 20/);
+  assert.match(E.renderPanel(r.state, '小雪'), /〔排卵药促排卵〕/);
+  assert.match(E.examText(r.state), /排卵预计在 [^（]*（周期第 6 天，排卵药促排卵）/);
+  // 这三天里的精液赶得上：受孕率不再是 0
+  const withSex = E.step(r.state, { now: iso(t + 30), events: [sex(t + 24, '阿杰')] }).state;
+  assert.ok(E.computeFertility(withSex, withSex.cycle.ov).pFert > 0.2);
+  // 本来的排卵日已经过了（没受精）：再排一次
+  const after = E.step(st, { now: iso(ov + 72), events: [] }).state;
+  assert.equal(after.cycle.resolved, true);
+  const again = E.step(after, { now: iso(ov + 73), events: [], effects: [{ name: '催卵剂', effect: '促排卵' }] });
+  assert.ok(again.notes.some(n => /^💊 催卵剂：今天成为排卵日前 3 天，排卵定在 .*（本周期再排一次卵）$/.test(n)));
+  assert.equal(again.state.cycle.resolved, false);
+  assert.equal(again.state.cycle.ov, ov + 73 + 72);
+  assert.equal(again.state.fert, null);
+  // 设置里可以改成“排卵日前几天”，0 = 当场排卵
+  const Z = createBioEngine({ ...makeCfg(), items: [{ match: '速效排卵针', kind: 'ovulate', mult: 0 }] }, seeded(3));
+  const z0 = Z.step(null, { now: '2026-01-01 00:00', events: [] }).state;
+  const z = Z.step(z0, { now: '2026-01-03 12:00', events: [], effects: [{ name: '速效排卵针', effect: 'ovulate' }] });
+  assert.equal(z.state.cycle.ov, z.state.now);
+  // 已有受精卵等着床：无效
+  const A = createBioEngine(makeCfg(), () => 0.01);
+  let s = A.step(null, { now: '2026-01-01 00:00', events: [] }).state;
+  const ov2 = s.cycle.ov;
+  s = A.step(s, { now: iso(ov2 + 40), events: [sex(ov2 - 8, '阿杰')] }).state;
+  assert.equal(s.fert.result, 'fertilized');
+  const no = A.step(s, { now: iso(ov2 + 41), events: [], effects: [{ name: '排卵药', effect: 'ovulate' }] });
+  assert.equal(no.state.cycle.ov, ov2);
+  assert.equal(no.notes.length, 0);
+  // 产后还没恢复周期：用药后从当天起恢复周期，三天后排卵
+  let b = A.step(s, { now: iso(ov2 + 24 * 30), events: [] }).state;
+  b = A.step(b, { now: iso(b.preg.lmp + 24 * 270), events: [], pregnancy_end: { type: 'birth', time: iso(b.preg.lmp + 24 * 268) } }).state;
+  assert.ok(!b.cycle && b.post);
+  const res = A.step(b, { now: iso(b.now + 1), events: [], effects: [{ name: '排卵药', effect: 'ovulate' }] });
+  assert.ok(res.state.cycle && !res.state.cycle.resolved);
+  assert.equal(res.state.cycle.ov, b.now + 1 + 72);
+  assert.match(A.renderPanel(res.state, '小雪'), /进度描述：易孕期·排卵前3天/);
+});

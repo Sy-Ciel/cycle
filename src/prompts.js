@@ -55,6 +55,7 @@ const WRITE_CLEARLY = `【把关键信息写清楚】
 - 发生性行为时，交代双方是谁（谁是接受方）、是否阴道插入、是否戴套（套是否破裂/中途摘掉）、射精位置（体内/深处/外阴/体外）、大致时间；
 - 服用短效避孕药、紧急避孕药，放置或取出节育器，验孕、就医、分娩、流产、人流、取出卵子或胚胎、清洗子宫/阴道、开始或停止哺乳等事件要明确写出；
 - 她在睡着、昏迷、被下药、被骗等不知情的情况下被内射或注入，也要在叙述里交代清楚；
+- 用了会影响怀孕的药物、道具或法术（包括虚构的，如受孕药、排卵药）时，写明用的是什么、起什么作用、效果强弱；
 - 时间跳跃要写明经过了多久，或给出具体日期。`;
 
 
@@ -73,6 +74,7 @@ const DEFAULT_RULES = `[生理与孕育档案 · 只读]
 2. 不输出面板：除了上面要求的那一行记录，不要输出状态栏或任何数值面板/代码块。
 3. 与档案一致：每个被追踪角色的经期、易孕期体征、孕周症状、胎动、泌乳、产后恢复等身体描写，都须符合她那一段档案中的阶段。档案时间是上一段剧情结束的时刻，新剧情从它之后开始。
 4. 知情边界：某个角色的档案写着“尚未察觉”时，她本人和其他任何角色都不能凭空知道她怀孕或孩子父亲是谁，只能通过月经推迟、乏力、恶心等身体信号侧面描写。标注【隐藏】的内容绝不能在正文中直接出现。
+5. 药物与道具：剧情里的药物、道具、法术（包括虚构的，如受孕药、排卵药、多子丹、避孕药水）对怀孕的影响，由程序结算后写进档案的“药物与道具”一行。你只负责写出用了什么、效果强弱，不要自己决定结果；档案里有药效时，身体感受可以照着写。
 
 【角色知道什么（重要）】
 档案是写给你（叙述者）看的，角色看不到。档案里的精确数字——周期第几天、排卵日、受孕概率、体内精液多少毫升、占比和存活情况——任何角色都不知道，不要让角色说出、想到或精确推算这些数字。
@@ -120,11 +122,12 @@ events：【追踪对象】（${who}）作为接受方的性行为，或有精�
 - condom：none 没戴 | intact 戴着且完好 | broken 破了/滑脱 | removed 中途摘掉；after：none | washed 事后马上简单冲洗 | retained 刻意堵住留在里面
 - aware：她本人知不知道有精液进了体内。睡着、昏迷、醉得不省人事、被下药、被骗（偷偷摘套、谎称射在外面、偷偷注入）填 false
 subjects：某个追踪对象发生了下面的事才为她列一项，否则写 []。没发生的键可以省略：
-{"name":"名字","emergency_contraception":{"time":"YYYY-MM-DD HH:mm","type":"LNG 或 UPA"},"contraception_change":"none|pill|patch|ring|injection|iud_cu|iud_lng|implant|sterilization","awareness":{"suspects":false,"confirmed":false,"father_known":false},"pregnancy_end":{"type":"birth|miscarriage|abortion|removal","time":"YYYY-MM-DD HH:mm"},"wash":{"time":"YYYY-MM-DD HH:mm"},${exam ? '"exam":{"time":"YYYY-MM-DD HH:mm"},' : ''}"breastfeeding":true${zones ? ',"zones":[{"part":"部位","level":1}]' : ''}}
+{"name":"名字","emergency_contraception":{"time":"YYYY-MM-DD HH:mm","type":"LNG 或 UPA"},"contraception_change":"none|pill|patch|ring|injection|iud_cu|iud_lng|implant|sterilization","awareness":{"suspects":false,"confirmed":false,"father_known":false},"pregnancy_end":{"type":"birth|miscarriage|abortion|removal","time":"YYYY-MM-DD HH:mm"},"wash":{"time":"YYYY-MM-DD HH:mm"},"effects":[{"name":"药名","effect":"fertility_up","strength":"medium","time":"YYYY-MM-DD HH:mm"}],${exam ? '"exam":{"time":"YYYY-MM-DD HH:mm"},' : ''}"breastfeeding":true${zones ? ',"zones":[{"part":"部位","level":1}]' : ''}}
 - emergency_contraception 服用紧急避孕药；contraception_change 开始或停止长期避孕
 - awareness：suspects 开始怀疑自己怀孕；confirmed 通过验孕/就医/被告知确认怀孕；father_known 确认了孩子父亲
 - pregnancy_end：birth 分娩 | miscarriage 流产 | abortion 人流、药流或其他手段终止 | removal 取出卵子、受精卵或胚胎（不论是否受精、是否已着床；没怀孕时取卵也算）
 - wash：把阴道/子宫里的精液彻底清掉（冲洗、灌洗、洗子宫、用器具吸出、抠出）；只擦拭外阴、普通洗澡不算
+- effects：她用了会影响怀孕的药物、道具或法术（包括剧情里虚构的），每样一项。effect：fertility_up 更容易受精 | fertility_down 更难受精 | implant_up 更容易着床 | implant_down 更难着床 | multiple_up 更容易多胎 | ovulate 排卵药（用药当天成为排卵日前三天）；strength：weak 轻微 | medium 明显 | strong 很强 | absolute 剧情里说必定生效。紧急避孕药、长期避孕有专门的键，不写在这里
 ${exam ? '- exam：她接受了能看到体内情况的检查（医生检查、B 超、验血，高科技扫描仪，魔法探测，或其他等效手段）；只是问诊、聊天不算\n' : ''}- breastfeeding：明确开始哺乳 true，明确停止哺乳/回奶 false${zones ? '\n- zones：她的身体部位被刺激时记录，level 1 短暂/隔衣、2 直接持续刺激、3 反复刺激或与高潮直接相关；同一部位只写一次' : ''}
 只记实际发生的事，并且和正文写的一致；回忆、梦境、幻想、计划、别人转述的往事不记，也不要“补全”没写出来的性行为。只记录事实，不要计算概率，不要自己判定是否怀孕。JSON 必须写在一行里，里面不要出现连续两个减号。`;
 }
